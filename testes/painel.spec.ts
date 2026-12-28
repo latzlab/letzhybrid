@@ -39,6 +39,12 @@ test("acompanhar: etapa em que está, filtros e busca", async ({ page, atleta })
   await expect(page.getByText("Está aqui agora")).toBeVisible();
   await page.goBack();
   await expect(page.getByLabel("Está na etapa")).toHaveValue("6");
+  // O botão busca os dados novos e mantém os filtros.
+  await sql`update atletas set rascunho = rascunho || '{"nome":"Teste Automático Dois"}'::jsonb where id = ${atleta.id}`;
+  await page.getByRole("button", { name: "Atualizar", exact: true }).click();
+  await expect(linha.getByText("Teste Automático Dois")).toBeVisible();
+  await expect(page.getByLabel("Está na etapa")).toHaveValue("6");
+  await expect(page.getByRole("button", { name: /^Preenchendo/ })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: /^Enviado/ }).click();
   await expect(linha).toHaveCount(0);
   await page.getByRole("button", { name: "Limpar filtros" }).click();
@@ -75,7 +81,10 @@ test("editar pela equipe, sem apagar o que o atleta escreve", async ({ page, atl
   await expect(page).toHaveURL(`/painel/${atleta.id}`, { timeout: 15_000 });
   await expect(page.getByText("Revisado", { exact: true })).toBeVisible();
   await expect(page.getByText("A equipe editou em")).toBeVisible();
-  await page.getByRole("button", { name: "Desfazer revisão" }).click();
+  // A página acabou de abrir: antes de o React assumir o botão, o clique não faz nada.
+  const desfazer = page.getByRole("button", { name: "Desfazer revisão" });
+  await expect.poll(() => desfazer.evaluate((e) => Object.keys(e).some((k) => k.startsWith("__reactProps")))).toBe(true);
+  await desfazer.click();
   await expect(page.getByRole("button", { name: "Marcar como revisado" })).toBeVisible();
 });
 

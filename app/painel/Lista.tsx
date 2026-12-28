@@ -16,7 +16,8 @@ export function Lista({ time }: { time: Item[] }) {
   const filtros = useSearchParams();
   const ler = (nome: string) => filtros.get(nome) ?? "";
   const mudar = (nome: string, valor: string) => {
-    const novo = new URLSearchParams(filtros);
+    // Lê do endereço, e não da última tela desenhada: dois filtros seguidos não se apagam.
+    const novo = new URLSearchParams(location.search);
     if (valor) novo.set(nome, valor);
     else novo.delete(nome);
     window.history.replaceState(null, "", novo.size ? `?${novo}` : location.pathname);

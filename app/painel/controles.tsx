@@ -86,6 +86,16 @@ export function Atualizar() {
   return null;
 }
 
+export function BotaoAtualizar() {
+  const rota = useRouter();
+  const [ocupado, iniciar] = useTransition();
+  return (
+    <button type="button" className="botao" disabled={ocupado} onClick={() => iniciar(() => rota.refresh())}>
+      {ocupado ? "Atualizando" : "Atualizar"}
+    </button>
+  );
+}
+
 export function Pausar({ id, nome, pausado }: { id: string; nome: string; pausado: boolean }) {
   const [ocupado, iniciar] = useTransition();
   return (
