@@ -4,6 +4,7 @@ Cada atleta recebe um link pessoal, preenche o cadastro em 8 etapas e a equipe a
 
 ## O que tem
 - **Cadastro** (`/a/<link pessoal>`): contato e foto, endereço pelo CEP, medidas e uniforme, história, provas, números, fotos e vídeos, autorizações. Salva sozinho e pode ser editado depois do envio.
+- **Capa** (`/`): o atleta digita o token do time, acha o próprio nome e abre o cadastro. É o endereço para mandar no grupo.
 - **Painel** (`/painel`, com senha): situação de cada atleta, copiar o link, mandar pelo WhatsApp, trocar o link, ficha completa e planilha para Excel.
 - **Banco** (`db/`): `atletas`, `provas`, `recordes`, `parceiros`, `arquivos` e `consentimentos`.
 
@@ -29,4 +30,6 @@ Para criar vários convites de uma vez, montar `dados/elenco.json` com `[{ "nome
 - `LINK_SEGREDO` não pode mudar depois que os links forem enviados.
 
 ## Cuidado com os dados
+Quem tem o token da capa abre o cadastro de qualquer atleta. Trocar `ENTRADA_TOKEN` fecha a capa para quem tem o antigo, mas os links pessoais já abertos continuam valendo.
+
 Este repositório guarda só código. Nomes, telefones, fotos, planilhas e senhas ficam no banco, no bucket e em arquivos que o Git ignora (`.env.local` e `dados/`). Nunca subir nada disso.

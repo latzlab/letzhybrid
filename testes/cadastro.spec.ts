@@ -200,3 +200,29 @@ test("painel: entrar, ver a ficha e baixar a planilha", async ({ page, atleta })
   expect(planilha).toContain(`"'=1+1"`);
   expect(planilha).toContain("Goiânia");
 });
+
+test("capa: token, busca pelo nome e cadastro certo", async ({ page, atleta }) => {
+  await page.goto("/");
+  expect(await page.content()).not.toContain("Teste Automático");
+  await page.getByLabel("Token").fill("000000");
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page.getByText("Token incorreto.")).toBeVisible();
+  await page.getByLabel("Token").fill(process.env.ENTRADA_TOKEN!);
+  await page.getByRole("button", { name: "Entrar" }).click();
+
+  const meu = page.locator(`button[value="${atleta.id}"]`);
+  await expect(meu).toBeVisible();
+  await page.getByLabel("Seu nome").fill("ninguém com este nome");
+  await expect(page.getByText("Nenhum nome com essa busca.")).toBeVisible();
+  await page.getByLabel("Seu nome").fill("automatico TESTE"); // sem acento e fora de ordem
+  await expect(meu).toBeVisible();
+  const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(sobra).toBeLessThanOrEqual(0);
+
+  // O token do time não abre o painel.
+  expect((await page.request.get("/painel/planilha")).status()).toBe(401);
+
+  await meu.click();
+  await expect(page).toHaveURL(atleta.link);
+  await expect(page.getByRole("button", { name: "Começar" })).toBeVisible();
+});
