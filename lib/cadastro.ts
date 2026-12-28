@@ -315,6 +315,11 @@ export function progresso(d: Dados, arquivos: Pick<Arquivo, "categoria">[], envi
   return erros.map((e, i) => conteudo[i] && Object.keys(e).length === 0);
 }
 
+/** Primeira etapa (0 a 7) com algo obrigatório por fazer. As opcionais em branco não seguram ninguém. */
+export function etapaParaContinuar(pendencias: Erros[], feitas: boolean[]) {
+  return Math.max(0, feitas.findIndex((f, i) => !f && (i === 7 || Object.keys(pendencias[i]).length > 0)));
+}
+
 // ---------- Resumo para a equipe ----------
 export type ResumoEtapa = { titulo: string; estado: "completa" | "pendente" | "vazia"; detalhe: string; faltam: string[] };
 const CAMPOS: (keyof Dados)[][] = [

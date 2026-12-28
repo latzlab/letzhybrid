@@ -1,10 +1,11 @@
 "use server";
 import { redirect } from "next/navigation";
 import { login } from "@/lib/acesso";
-import { codigoDoLink, type Atleta } from "@/lib/atleta";
+import { atletaDoLink, codigoDoLink, type Atleta } from "@/lib/atleta";
 import { sql } from "@/lib/banco";
 import { nomeSimples } from "@/lib/cadastro";
 import { entrada } from "@/lib/entrada";
+import { lembrarAtleta } from "@/lib/sessao";
 import { freioDaConexao } from "@/lib/tentativas";
 
 type Aberto = Pick<Atleta, "id" | "link_versao">;
@@ -43,5 +44,8 @@ export async function acaoLogin(_: { erro: string; quem: string }, formulario: F
   if (id && !(UUID.test(id) && (await entrada.dentro()))) redirect("/");
   const r = await login({ id: id || undefined, quem, senha: String(formulario.get("senha") ?? "") });
   if ("erro" in r) return { erro: r.erro, quem };
-  redirect(`/a/${r.codigo}`);
+  await lembrarAtleta(r.codigo);
+  // Quem já enviou cai no perfil. Quem ainda não terminou continua o cadastro.
+  const atleta = await atletaDoLink(r.codigo);
+  redirect(atleta?.enviado_em && !atleta.pausado_em ? "/perfil" : `/a/${r.codigo}`);
 }

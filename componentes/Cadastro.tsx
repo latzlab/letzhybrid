@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Arquivo, conferir, type Dados, ETAPAS, progresso } from "@/lib/cadastro";
+import { type Arquivo, conferir, type Dados, ETAPAS, etapaParaContinuar, progresso } from "@/lib/cadastro";
 import { Apresentacao } from "./Apresentacao";
 import { Capa } from "./Capa";
 import { chamar, Contexto, Recusa } from "./contexto";
@@ -11,6 +11,7 @@ import { Splits } from "./Splits";
 
 type Tela = number | "capa" | "fim" | "senha";
 const telaDoEndereco = (): Tela => {
+  if (location.hash === "#senha") return "senha";
   const n = Number(/^#etapa-(\d)$/.exec(location.hash)?.[1]);
   return n >= 1 && n <= 8 ? n - 1 : "capa";
 };
@@ -258,7 +259,7 @@ export function Cadastro(p: {
   if (!equipe && (tela === "capa" || tela === "fim")) {
     const fim = tela === "fim";
     const comecou = p.situacao !== "convidado" || salvo !== "nada";
-    const proxima = Math.max(0, feitas.findIndex((f, i) => !f && (i === 7 || Object.keys(pendencias[i]).length > 0)));
+    const proxima = etapaParaContinuar(pendencias, feitas);
     const linhas = fim ? ["LETZ GO", "CHAMPZ."] : ["LETZ", "BORA,", `${p.primeiroNome.toUpperCase()}.`];
     return (
       <Capa key={tela} linhas={linhas} topo="Cadastro do time" tituloRef={titulo}>
@@ -272,11 +273,21 @@ export function Cadastro(p: {
               : "São 8 etapas e tudo salva sozinho: pare e volte quando quiser."}
         </p>
         <div className="entrada-botoes">
-          <button type="button" className="botao" onClick={() => ir(fim || enviadoEm ? 0 : comecou ? proxima : 0)}>
-            {fim || enviadoEm ? "Abrir meu cadastro" : comecou ? `Continuar na etapa ${proxima + 1}` : "Começar"}
-          </button>
+          {enviadoEm && !mudou ? (
+            <>
+              <a className="botao" href={`/a/${convite}/perfil`}>Ver meu perfil</a>
+              <button type="button" className="texto-botao" onClick={() => ir(0)}>Editar cadastro</button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="botao" onClick={() => ir(enviadoEm ? 7 : comecou ? proxima : 0)}>
+                {enviadoEm ? "Abrir a etapa 8" : comecou ? `Continuar na etapa ${proxima + 1}` : "Começar"}
+              </button>
+              {comecou && <a className="texto-botao" href={`/a/${convite}/perfil`}>Ver meu perfil</a>}
+            </>
+          )}
           <button type="button" className="texto-botao" onClick={() => ir("senha")}>{p.temSenha ? "Trocar senha" : "Criar senha"}</button>
-          <a className="texto-botao" href="/">Sair</a>
+          <a className="texto-botao" href="/sair">Sair</a>
         </div>
       </Capa>
     );
