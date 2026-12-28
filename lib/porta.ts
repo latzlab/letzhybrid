@@ -1,8 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { assinar, iguais } from "./assinatura";
-import { sql } from "./banco";
+import { freioDaConexao, MUITAS } from "./tentativas";
 
 const HORAS = 12;
 const resumo = (v: string) => createHash("sha256").update(v).digest();
@@ -25,18 +25,13 @@ export function criarPorta({ uso, variavel, minimo, incorreta }: Opcoes) {
   /** Devolve a mensagem de erro, ou vazio quando entrou. */
   async function entrar(tentativa: string) {
     if (segredo().length < minimo) return `Falta configurar ${variavel} no servidor.`;
-    const h = await headers();
-    const ip = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
-    const origem = assinar("origem", `${uso}:${ip}`).toString("hex").slice(0, 32);
-    const [{ total }] = await sql`
-      select count(*)::int as total from tentativas_painel
-      where origem = ${origem} and criado_em > now() - interval '15 minutes'`;
-    if (total >= 8) return "Muitas tentativas. Espere 15 minutos.";
+    const conexao = await freioDaConexao(uso);
+    if (await conexao.cheio()) return MUITAS;
     if (!iguais(resumo(tentativa), resumo(segredo()))) {
-      await sql`insert into tentativas_painel (origem) values (${origem})`;
+      await conexao.errou();
       return incorreta;
     }
-    await sql`delete from tentativas_painel where origem = ${origem} or criado_em < now() - interval '1 day'`;
+    await conexao.acertou();
     const ate = String(Date.now() + HORAS * 3_600_000);
     (await cookies()).set(cookie, `${ate}.${selo(ate)}`, {
       httpOnly: true,

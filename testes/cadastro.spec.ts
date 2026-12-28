@@ -1,13 +1,41 @@
+import type { Page } from "@playwright/test";
 import { codigo, expect, png, sql, test } from "./apoio";
 
 // O armazenamento fica em outro continente: envio de arquivo pode levar alguns segundos.
 const ENVIO = { timeout: 25_000 };
 const foto = (name: string) => ({ name, mimeType: "image/png", buffer: png() });
 
+const SENHA = "corrida-de-teste-8";
+async function criarSenha(page: Page, email: string) {
+  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Crie uma senha").fill(SENHA);
+  await page.getByRole("button", { name: "Criar senha e começar" }).click();
+  await expect(page.getByRole("heading", { name: "Etapa 1 de 8: Você" })).toBeVisible({ timeout: 15_000 });
+}
+async function passarToken(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("Token").fill(process.env.ENTRADA_TOKEN!);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page.getByLabel("Seu nome")).toBeVisible();
+}
+
 test("cadastro completo, do link ao banco", async ({ page, atleta }) => {
   await page.route("**/api/cep/*", (r) => r.fulfill({ json: { rua: "Avenida Paulista", bairro: "Bela Vista", cidade: "São Paulo", uf: "SP" } }));
   await page.goto(atleta.link);
-  await page.getByRole("button", { name: "Começar" }).click();
+  // Apresentação: percurso, separação e senha
+  await page.getByRole("button", { name: "Vamos" }).click();
+  await page.getByLabel("Ver cada etapa").fill("5");
+  await expect(page.locator(".pc-nome")).toHaveText("Provas");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  for (const item of await page.getByRole("checkbox").all()) await item.check();
+  await expect(page.getByText("Tudo separado.")).toBeVisible();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("E-mail").fill("primeiro@exemplo.com");
+  await page.getByLabel("Crie uma senha").fill("curta");
+  await page.getByRole("button", { name: "Criar senha e começar" }).click();
+  await expect(page.getByText("A senha precisa de 8 caracteres")).toBeVisible();
+  await criarSenha(page, "Primeiro@Exemplo.com");
+  await expect(page).toHaveURL(`/a/${codigo(atleta.id, 2)}#etapa-1`);
 
   // 1 · Você. Continuar sem preencher mostra o que falta.
   await page.getByRole("button", { name: "Continuar" }).click();
@@ -17,6 +45,7 @@ test("cadastro completo, do link ao banco", async ({ page, atleta }) => {
   await expect(page.getByLabel("Nome completo")).toHaveValue("Teste Automático");
   await page.getByLabel("Nascimento").fill("08031994");
   await page.getByRole("radio", { name: "Masculino" }).check();
+  await expect(page.getByLabel("E-mail")).toHaveValue("primeiro@exemplo.com");
   await page.getByLabel("E-mail").fill("Atleta@Exemplo.com");
   await page.getByLabel("WhatsApp").fill("11987654321");
   await expect(page.getByLabel("WhatsApp")).toHaveValue("(11) 98765-4321");
@@ -93,7 +122,7 @@ test("cadastro completo, do link ao banco", async ({ page, atleta }) => {
   ]);
 
   // Editar e enviar de novo não duplica nada.
-  const r = await page.request.post("/api/cadastro/enviar", { headers: { "x-convite": atleta.convite }, data: a.rascunho });
+  const r = await page.request.post("/api/cadastro/enviar", { headers: { "x-convite": codigo(atleta.id, 2) }, data: a.rascunho });
   expect(r.ok()).toBeTruthy();
   expect((await sql`select count(*)::int as n from provas where atleta_id = ${atleta.id}`)[0].n).toBe(1);
 });
@@ -136,6 +165,20 @@ test("nenhuma tela passa da largura", async ({ page, atleta }) => {
     if (i) await page.goto(`${atleta.link}#etapa-${i}`);
     const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(sobra, `tela ${i}`).toBeLessThanOrEqual(0);
+  }
+  await page.goto("/");
+  await page.goto(atleta.link);
+  for (const botao of ["Vamos", "Continuar", "Continuar", ""]) {
+    // A tela corta o que passa, então mede cada texto e campo.
+    await expect.poll(() => page.evaluate(() => {
+      const direita = [...document.querySelectorAll("main h1 span, main input, main button, main p")].map((e) => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        return Math.max(r.getBoundingClientRect().right, e.matches("input, button") ? e.getBoundingClientRect().right : 0);
+      });
+      return Math.round(Math.max(...direita) - innerWidth);
+    }), `apresentação antes de ${botao}`).toBeLessThanOrEqual(0);
+    if (botao) await page.getByRole("button", { name: botao }).click();
   }
 });
 
@@ -201,19 +244,17 @@ test("painel: entrar, ver a ficha e baixar a planilha", async ({ page, atleta })
   expect(planilha).toContain("Goiânia");
 });
 
-test("capa: token, busca pelo nome e cadastro certo", async ({ page, atleta }) => {
+test("capa: token escondido, busca pelo nome e cadastro certo", async ({ page, atleta }) => {
   await page.goto("/");
   expect(await page.content()).not.toContain("Teste Automático");
+  expect(await page.getByLabel("Token").evaluate((e) => getComputedStyle(e).getPropertyValue("-webkit-text-security"))).toBe("disc");
   await page.getByLabel("Token").fill("000000");
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByText("Token incorreto.")).toBeVisible();
-  await page.getByLabel("Token").fill(process.env.ENTRADA_TOKEN!);
-  await page.getByRole("button", { name: "Entrar" }).click();
+  await passarToken(page);
 
   const meu = page.locator(`button[value="${atleta.id}"]`);
   await expect(meu).toBeVisible();
-  await page.getByLabel("Seu nome").fill("ninguém com este nome");
-  await expect(page.getByText("Nenhum nome com essa busca.")).toBeVisible();
   await page.getByLabel("Seu nome").fill("automatico TESTE"); // sem acento e fora de ordem
   await expect(meu).toBeVisible();
   const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -224,5 +265,69 @@ test("capa: token, busca pelo nome e cadastro certo", async ({ page, atleta }) =
 
   await meu.click();
   await expect(page).toHaveURL(atleta.link);
-  await expect(page.getByRole("button", { name: "Começar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Vamos" })).toBeVisible();
+});
+
+test("nome fora da lista cria um cadastro do zero", async ({ page }) => {
+  const letras = Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("");
+  const nome = `Teste Novo ${letras}`;
+  await passarToken(page);
+  await page.getByLabel("Seu nome").fill(nome);
+  await expect(page.getByText("Este nome ainda não está na lista.")).toBeVisible();
+  await page.getByRole("button", { name: `Criar meu cadastro como ${nome}` }).click();
+  await expect(page.getByRole("button", { name: "Vamos" })).toBeVisible({ timeout: 15_000 });
+  await page.goto("/");
+  await page.getByLabel("Seu nome").fill(nome.toUpperCase());
+  await expect(page.locator(".nomes li")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Criar meu cadastro/ })).toHaveCount(0);
+  const criados = await sql`delete from atletas where nome_convite = ${nome} returning situacao`;
+  expect(criados).toEqual([{ situacao: "convidado" }]);
+});
+
+test("login: e-mail, WhatsApp e senha protegendo o nome", async ({ page, atleta, browser }) => {
+  const email = `teste-${atleta.id}@exemplo.com`;
+  await page.goto(atleta.link);
+  await page.getByRole("button", { name: "Vamos" }).click();
+  await page.getByRole("button", { name: "Pular apresentação" }).click();
+  await criarSenha(page, email);
+  const [conta] = await sql`select senha_hash, whatsapp_convite from atletas where id = ${atleta.id}`;
+  expect(conta.senha_hash).not.toContain(SENHA);
+
+  // O link antigo deixa de valer, e o nome na lista passa a pedir senha.
+  const contexto = await browser.newContext();
+  const outra = await contexto.newPage();
+  expect((await outra.request.get(atleta.link)).status()).toBe(404);
+  await passarToken(outra);
+  await outra.locator(`button[value="${atleta.id}"]`).click();
+  await expect(outra).toHaveURL("/");
+  await outra.getByLabel("Senha", { exact: true }).fill("senha-de-outro");
+  await outra.getByRole("button", { name: "Entrar" }).click();
+  await expect(outra.getByText("Senha incorreta.")).toBeVisible();
+
+  // Login pela capa, sem token.
+  await contexto.clearCookies();
+  await outra.goto("/");
+  await outra.getByRole("button", { name: "Já tenho cadastro" }).click();
+  await outra.getByLabel("E-mail ou WhatsApp").fill(email);
+  await outra.getByLabel("Senha", { exact: true }).fill("errada-mesmo");
+  await outra.getByRole("button", { name: "Entrar" }).click();
+  await expect(outra.getByText("não conferem")).toBeVisible();
+  await expect(outra.getByLabel("E-mail ou WhatsApp")).toHaveValue(email);
+  await outra.getByLabel("Senha", { exact: true }).fill(SENHA);
+  await outra.getByRole("button", { name: "Entrar" }).click();
+  await expect(outra.getByRole("button", { name: /Continuar na etapa/ })).toBeVisible({ timeout: 15_000 });
+  await expect(outra).toHaveURL(`/a/${codigo(atleta.id, 2)}`);
+
+  // Trocar a senha e entrar pelo WhatsApp.
+  await outra.getByRole("button", { name: "Trocar senha" }).click();
+  await outra.getByLabel("Senha nova").fill("outra-senha-9");
+  await outra.getByRole("button", { name: "Guardar senha" }).click();
+  await expect(outra).toHaveURL(`/a/${codigo(atleta.id, 3)}`, { timeout: 15_000 });
+  await outra.getByRole("link", { name: "Sair" }).click();
+  await outra.getByRole("button", { name: "Já tenho cadastro" }).click();
+  await outra.getByLabel("E-mail ou WhatsApp").fill(conta.whatsapp_convite.slice(2));
+  await outra.getByLabel("Senha", { exact: true }).fill("outra-senha-9");
+  await outra.getByRole("button", { name: "Entrar" }).click();
+  await expect(outra.getByRole("button", { name: /Continuar na etapa/ })).toBeVisible({ timeout: 15_000 });
+  await contexto.close();
 });

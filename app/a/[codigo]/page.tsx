@@ -13,6 +13,7 @@ export default async function Pagina({ params }: { params: Promise<{ codigo: str
     <Cadastro
       convite={codigo}
       primeiroNome={atleta.nome_convite.split(" ")[0]}
+      temSenha={atleta.tem_senha}
       situacao={atleta.situacao}
       enviadoEm={atleta.enviado_em ? new Date(atleta.enviado_em).toISOString() : null}
       mudouDepois={Boolean(atleta.enviado_em && new Date(atleta.atualizado_em) > new Date(atleta.enviado_em))}

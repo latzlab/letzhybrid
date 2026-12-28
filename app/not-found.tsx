@@ -1,9 +1,10 @@
-import { Aviso } from "@/componentes/Aviso";
+import { Capa } from "@/componentes/Capa";
 
 export default function NaoEncontrada() {
   return (
-    <Aviso linhas={["LINK", "FORA", "DA PISTA."]}>
-      <p className="capa-texto">Este endereço não existe ou foi trocado. Peça um link novo para a equipe.</p>
-    </Aviso>
+    <Capa linhas={["LINK", "FORA", "DA PISTA."]}>
+      <p className="capa-texto">Este endereço não existe ou foi trocado. Se você já criou a sua senha, entre pela página inicial.</p>
+      <a className="botao" href="/">Ir para a página inicial</a>
+    </Capa>
   );
 }

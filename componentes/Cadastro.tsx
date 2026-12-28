@@ -1,12 +1,15 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Arquivo, conferir, type Dados, ETAPAS, progresso } from "@/lib/cadastro";
+import { Apresentacao } from "./Apresentacao";
+import { Capa } from "./Capa";
 import { chamar, Contexto } from "./contexto";
 import { Conteudo, Endereco, Fechar, Historia, Medidas, Numeros, Provas, Voce } from "./etapas";
 import { Simbolo } from "./Marca";
+import { gsap, parado, useGSAP } from "./movimento";
 import { Splits } from "./Splits";
 
-type Tela = number | "capa" | "fim";
+type Tela = number | "capa" | "fim" | "senha";
 const telaDoEndereco = (): Tela => {
   const n = Number(/^#etapa-(\d)$/.exec(location.hash)?.[1]);
   return n >= 1 && n <= 8 ? n - 1 : "capa";
@@ -17,6 +20,7 @@ const quando = (iso: string) =>
 export function Cadastro(p: {
   convite: string;
   primeiroNome: string;
+  temSenha: boolean;
   situacao: "convidado" | "preenchendo" | "enviado";
   enviadoEm: string | null;
   mudouDepois: boolean;
@@ -172,51 +176,58 @@ export function Cadastro(p: {
     [convite, d, mudar, visiveis, tocar, arquivos],
   );
 
+  const folha = useRef<HTMLDivElement>(null);
+  useGSAP(
+    () => {
+      if (parado() || typeof tela !== "number") return;
+      gsap
+        .timeline({ defaults: { ease: "power3.out", clearProps: "all" } })
+        .fromTo(".lado-numero", { opacity: 0, yPercent: 40 }, { opacity: 1, yPercent: 0, duration: 0.55 }, 0)
+        .fromTo(".lado-titulo h1, .lado-titulo p:last-child", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.45, stagger: 0.06 }, 0.06)
+        .fromTo(".folha form > *", { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.45, stagger: 0.05 }, 0.08);
+    },
+    { dependencies: [tela], scope: folha },
+  );
+
+  const abertura = tela === "capa" && !p.temSenha && p.situacao === "convidado" && salvo === "nada";
+  if (tela === "senha" || abertura)
+    return (
+      <Apresentacao
+        convite={convite} primeiroNome={p.primeiroNome} email={d.email} antes={salvar}
+        soSenha={!abertura} sair={abertura ? undefined : () => ir("capa")}
+      />
+    );
   if (tela === "capa" || tela === "fim") {
     const fim = tela === "fim";
     const comecou = p.situacao !== "convidado" || salvo !== "nada";
     const proxima = Math.max(0, feitas.findIndex((f, i) => !f && (i === 7 || Object.keys(pendencias[i]).length > 0)));
     const linhas = fim ? ["LETZ GO", "CHAMPZ."] : ["LETZ", "BORA,", `${p.primeiroNome.toUpperCase()}.`];
     return (
-      <main className="capa" key={tela}>
-        <Simbolo className="capa-simbolo" />
-        <p className="capa-topo rotulo">
-          <span>LETZ Hybrid Club</span>
-          <span>Cadastro do time</span>
-        </p>
-        <div className="capa-miolo">
-          <h1 ref={titulo} tabIndex={-1} className="titulo capa-titulo" style={{ "--letras": Math.max(...linhas.map((l) => l.length)) } as React.CSSProperties}>
-            {linhas.map((l) => (
-              <span key={l}>{l}</span>
-            ))}
-          </h1>
-          {fim ? (
-            <p className="capa-texto">
-              Cadastro recebido em {quando(enviadoEm!)}. Mudou de endereço, bateu recorde, tem foto nova? Este mesmo link abre o seu cadastro.
-            </p>
-          ) : enviadoEm ? (
-            <p className="capa-texto">
-              {mudou
+      <Capa key={tela} linhas={linhas} topo="Cadastro do time" tituloRef={titulo}>
+        <p className="capa-texto">
+          {fim
+            ? `Cadastro recebido em ${quando(enviadoEm!)}. Mudou de endereço, bateu recorde, tem foto nova? Entre pela página inicial com o seu e-mail e a sua senha.`
+            : enviadoEm
+              ? mudou
                 ? `Você mudou dados depois do envio de ${quando(enviadoEm)}. Abra a etapa 8 e envie de novo.`
-                : `Seu cadastro foi enviado em ${quando(enviadoEm)}. Para mudar algo, edite e envie de novo.`}
-            </p>
-          ) : (
-            <p className="capa-texto">
-              São 8 etapas e tudo salva sozinho: pare e volte por este mesmo link, que é só seu. Tenha por perto uma foto de perfil, seus tamanhos de uniforme e seus tempos de prova.
-            </p>
-          )}
+                : `Seu cadastro foi enviado em ${quando(enviadoEm)}. Para mudar algo, edite e envie de novo.`
+              : "São 8 etapas e tudo salva sozinho: pare e volte quando quiser."}
+        </p>
+        <div className="entrada-botoes">
           <button type="button" className="botao" onClick={() => ir(fim || enviadoEm ? 0 : comecou ? proxima : 0)}>
             {fim || enviadoEm ? "Abrir meu cadastro" : comecou ? `Continuar na etapa ${proxima + 1}` : "Começar"}
           </button>
+          <button type="button" className="texto-botao" onClick={() => ir("senha")}>{p.temSenha ? "Trocar senha" : "Criar senha"}</button>
+          <a className="texto-botao" href="/">Sair</a>
         </div>
-      </main>
+      </Capa>
     );
   }
 
   const Tela = [Voce, Endereco, Medidas, Historia, Provas, Numeros, Conteudo][etapa];
   return (
     <Contexto.Provider value={contexto}>
-      <div className="etapa">
+      <div className="etapa" ref={folha}>
         <header className="lado">
           <div className="lado-topo">
             <button type="button" className="lado-marca" onClick={() => ir("capa")} aria-label="Voltar para a capa">

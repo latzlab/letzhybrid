@@ -10,6 +10,7 @@ export type Atleta = {
   nome_convite: string;
   whatsapp_convite: string | null;
   link_versao: number;
+  tem_senha: boolean;
   situacao: "convidado" | "preenchendo" | "enviado";
   rascunho: unknown;
   atualizado_em: Date;
@@ -32,7 +33,7 @@ export const atletaDoLink = cache(async (codigo: string): Promise<Atleta | null>
   if (bytes.length !== 32) return null;
   const id = bytes.subarray(0, 16).toString("hex").replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
   const [atleta] = (await sql`
-    select id, nome_convite, whatsapp_convite, link_versao, situacao, rascunho, atualizado_em, enviado_em
+    select id, nome_convite, whatsapp_convite, link_versao, senha_hash is not null as tem_senha, situacao, rascunho, atualizado_em, enviado_em
     from atletas where id = ${id}`) as Atleta[];
   return atleta && iguais(bytes.subarray(16), prova(atleta.id, atleta.link_versao)) ? atleta : null;
 });

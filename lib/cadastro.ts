@@ -123,6 +123,17 @@ export const parceiroVazio = (): ParceiroDados => Parceiro.parse({});
 export type CategoriaArquivo = "perfil" | "foto" | "video" | "outro";
 export type Arquivo = { id: string; categoria: CategoriaArquivo; nome: string; tipo: string; tamanho: number; url: string };
 
+const emailValido = (v: string) => v.length <= 160 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
+export const SENHA_MINIMO = 8;
+/** Motivo para recusar o e-mail ou a senha de acesso, ou vazio quando está certo. */
+export function recusaAcesso(email: string, senha: string) {
+  if (!emailValido(email)) return "Confira o e-mail.";
+  if (senha.length < SENHA_MINIMO) return `A senha precisa de ${SENHA_MINIMO} caracteres ou mais.`;
+  return senha.length > 200 ? "A senha passou de 200 caracteres." : "";
+}
+/** Para comparar nomes sem depender de acento, maiúscula ou espaço sobrando. */
+export const nomeSimples = (v: string) => v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+
 export const extensao = (nome: string) => (nome.includes(".") ? nome.split(".").pop()!.toLowerCase() : "");
 
 /** Devolve o motivo da recusa, ou vazio quando o arquivo pode subir. */
@@ -227,7 +238,7 @@ export function conferir(d: Dados, temFotoPerfil: boolean): Erros[] {
   else if (idade(nasc) > 90) e[0].nascimento = "Confira o ano.";
   else if (idade(nasc) < 18) e[0].nascimento = "Menor de 18 anos: fale com a equipe antes de continuar.";
   falta(0, "categoria", "Escolha a categoria em que você compete.");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email.trim())) e[0].email = "Confira o e-mail.";
+  if (!emailValido(d.email)) e[0].email = "Confira o e-mail.";
   if (!tel(d.telefone)) e[0].telefone = "Informe o DDD e o número.";
   if (!/^[a-z0-9._]{1,30}$/.test(limparInstagram(d.instagram))) e[0].instagram = "Informe só o seu @, sem espaços.";
 
