@@ -1,0 +1,59 @@
+import "server-only";
+import { cache } from "react";
+import { assinar, iguais } from "./assinatura";
+import { sql } from "./banco";
+import { urlArquivo } from "./armazenamento";
+import { mascaraTelefone, Rascunho, type Arquivo, type Dados } from "./cadastro";
+
+export type Atleta = {
+  id: string;
+  nome_convite: string;
+  whatsapp_convite: string | null;
+  link_versao: number;
+  situacao: "convidado" | "preenchendo" | "enviado";
+  rascunho: unknown;
+  atualizado_em: Date;
+  enviado_em: Date | null;
+};
+
+// O link carrega o id do atleta e uma assinatura. Nada secreto fica gravado no banco.
+const prova = (id: string, versao: number) => assinar("convite", `${id}:${versao}`).subarray(0, 16);
+
+export function codigoDoLink(a: Pick<Atleta, "id" | "link_versao">) {
+  const id = Buffer.from(a.id.replaceAll("-", ""), "hex");
+  return Buffer.concat([id, prova(a.id, a.link_versao)]).toString("base64url");
+}
+export const linkPessoal = (a: Pick<Atleta, "id" | "link_versao">) =>
+  `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/a/${codigoDoLink(a)}`;
+
+export const atletaDoLink = cache(async (codigo: string): Promise<Atleta | null> => {
+  if (!/^[\w-]{43}$/.test(codigo)) return null;
+  const bytes = Buffer.from(codigo, "base64url");
+  if (bytes.length !== 32) return null;
+  const id = bytes.subarray(0, 16).toString("hex").replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
+  const [atleta] = (await sql`
+    select id, nome_convite, whatsapp_convite, link_versao, situacao, rascunho, atualizado_em, enviado_em
+    from atletas where id = ${id}`) as Atleta[];
+  return atleta && iguais(bytes.subarray(16), prova(atleta.id, atleta.link_versao)) ? atleta : null;
+});
+
+export const atletaDaRequisicao = (r: Request) => atletaDoLink(r.headers.get("x-convite") ?? "");
+
+/** O WhatsApp mostra alguns celulares sem o nono dígito; o formulário já sugere com ele. */
+function celular(whatsapp: string | null) {
+  const d = (whatsapp ?? "").replace(/^55/, "");
+  return mascaraTelefone(d.length === 10 ? `${d.slice(0, 2)}9${d.slice(2)}` : d);
+}
+
+export function dadosDoAtleta(a: Atleta): Dados {
+  const dados = Rascunho.parse(a.rascunho ?? {});
+  if (a.situacao !== "convidado") return dados;
+  return { ...dados, nome: dados.nome || a.nome_convite, telefone: dados.telefone || celular(a.whatsapp_convite) };
+}
+
+export async function arquivosDoAtleta(id: string): Promise<Arquivo[]> {
+  const linhas = await sql`
+    select id, categoria, nome, tipo, tamanho from arquivos
+    where atleta_id = ${id} and situacao = 'pronto' order by criado_em`;
+  return linhas.map((l) => ({ ...l, tamanho: Number(l.tamanho), url: urlArquivo(l.id) }) as Arquivo);
+}

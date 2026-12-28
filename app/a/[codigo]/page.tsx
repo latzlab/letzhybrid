@@ -1,0 +1,23 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Cadastro } from "@/componentes/Cadastro";
+import { arquivosDoAtleta, atletaDoLink, dadosDoAtleta } from "@/lib/atleta";
+
+export const metadata: Metadata = { title: "Cadastro do time" };
+
+export default async function Pagina({ params }: { params: Promise<{ codigo: string }> }) {
+  const { codigo } = await params;
+  const atleta = await atletaDoLink(codigo);
+  if (!atleta) notFound();
+  return (
+    <Cadastro
+      convite={codigo}
+      primeiroNome={atleta.nome_convite.split(" ")[0]}
+      situacao={atleta.situacao}
+      enviadoEm={atleta.enviado_em ? new Date(atleta.enviado_em).toISOString() : null}
+      mudouDepois={Boolean(atleta.enviado_em && new Date(atleta.atualizado_em) > new Date(atleta.enviado_em))}
+      dadosIniciais={dadosDoAtleta(atleta)}
+      arquivosIniciais={await arquivosDoAtleta(atleta.id)}
+    />
+  );
+}
