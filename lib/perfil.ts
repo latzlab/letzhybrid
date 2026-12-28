@@ -1,6 +1,6 @@
 import { dataIso, enderecoWeb, limparInstagram, type Dados, type ProvaDados } from "./cadastro";
 
-const HOJE = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+export const HOJE = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
 /** Resultados do mais novo para o mais antigo. Prova sem data fica no fim. */
 export const resultados = (d: Dados) =>

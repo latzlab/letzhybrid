@@ -234,7 +234,8 @@ test("painel: entrar, ver a ficha e baixar a planilha", async ({ page, atleta })
   await page.goto("/painel");
   await page.getByLabel("Senha da equipe").fill(process.env.PAINEL_SENHA!);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Time", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Visão geral", exact: true })).toBeVisible();
+  await page.goto("/painel/atletas");
   const linha = page.getByRole("row").filter({ has: page.locator(`a[href="/painel/${atleta.id}"]`) });
   await expect(linha.getByText("Preenchendo")).toBeVisible();
   await page.goto(`/painel/${atleta.id}`);

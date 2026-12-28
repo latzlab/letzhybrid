@@ -17,10 +17,12 @@ function lerWhatsapp(formulario: FormData): string | null | undefined {
 export async function acaoEntrar(_: string, formulario: FormData) {
   const erro = await entrar(String(formulario.get("senha") ?? ""));
   if (erro) return erro;
+  revalidatePath("/painel", "layout");
   redirect("/painel");
 }
 export async function acaoSair() {
   await sair();
+  revalidatePath("/painel", "layout");
   redirect("/painel/entrar");
 }
 export async function acaoConvidar(_: string, formulario: FormData) {
@@ -32,8 +34,9 @@ export async function acaoConvidar(_: string, formulario: FormData) {
   const criado = await sql`
     insert into atletas (nome_convite, whatsapp_convite) select ${nome}, ${whatsapp}
     where not exists (select 1 from atletas where whatsapp_convite = ${whatsapp}) returning id`;
-  revalidatePath("/painel");
-  return criado.length ? "" : "Já existe um convite com este WhatsApp.";
+  if (!criado.length) return "Já existe um convite com este WhatsApp.";
+  revalidatePath("/painel", "layout");
+  redirect(`/painel/${criado[0].id}`);
 }
 /** Muda o nome da lista e o WhatsApp do convite. */
 export async function acaoConvite(_: string, formulario: FormData) {
@@ -55,6 +58,12 @@ export async function acaoTrocarLink(id: string) {
   await sql`update atletas set link_versao = link_versao + 1 where id = ${id}`;
   revalidatePath("/painel", "layout");
 }
+/** Apaga a senha e troca o link: a pessoa recebe o link novo e cria outra senha. As respostas ficam. */
+export async function acaoZerarSenha(id: string) {
+  await exigirPainel();
+  await sql`update atletas set senha_hash = null, link_versao = link_versao + 1 where id::text = ${id}`;
+  revalidatePath("/painel", "layout");
+}
 /** Pausado, o atleta não abre nem altera o cadastro. Nada é apagado. */
 export async function acaoPausar(id: string, pausar: boolean) {
   await exigirPainel();
@@ -70,7 +79,7 @@ export async function acaoRevisar(id: string, revisado: boolean) {
 export async function acaoExcluir(_: string, formulario: FormData) {
   await exigirPainel();
   const atleta = await atletaPorId(String(formulario.get("id") ?? ""));
-  if (!atleta) redirect("/painel");
+  if (!atleta) redirect("/painel/atletas");
   if (nomeSimples(String(formulario.get("confirma") ?? "")) !== nomeSimples(atleta.nome_convite)) return "O nome digitado não confere.";
   // Pausar antes impede um envio novo no meio da exclusão.
   await sql`update atletas set pausado_em = coalesce(pausado_em, now()) where id = ${atleta.id}`;
@@ -81,5 +90,5 @@ export async function acaoExcluir(_: string, formulario: FormData) {
   }
   await sql`delete from atletas where id = ${atleta.id}`;
   revalidatePath("/painel", "layout");
-  redirect("/painel");
+  redirect("/painel/atletas");
 }

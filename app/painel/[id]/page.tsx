@@ -4,7 +4,7 @@ import { arquivosDoAtleta, atletaPorId } from "@/lib/atleta";
 import { limparInstagram, NUMEROS, Rascunho, type ProvaDados } from "@/lib/cadastro";
 import { mensagemPara, verTime } from "@/lib/equipe";
 import { exigirPainel } from "@/lib/painel";
-import { Atualizar, Convite, CopiarLink, Excluir, Pausar, Revisar, TrocarLink } from "../controles";
+import { Convite, CopiarLink, Excluir, Pausar, Revisar, TrocarLink, ZerarSenha } from "../controles";
 import { dataHora, ondeEsta, SITUACAO } from "../formato";
 
 /** Com `completo`, mostra também os campos vazios. */
@@ -62,8 +62,7 @@ export default async function Ficha({ params }: { params: Promise<{ id: string }
   const editar = `/revisar/${a.id}`;
   return (
     <main className="ficha">
-      <Atualizar />
-      <Link className="texto-botao" href="/painel">Voltar ao time</Link>
+      <Link className="texto-botao" href="/painel/atletas">Voltar aos atletas</Link>
       <div className="ficha-topo">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {a.foto && <img src={a.foto} alt="" />}
@@ -76,7 +75,7 @@ export default async function Ficha({ params }: { params: Promise<{ id: string }
           </p>
           <ul className="dica">
             {a.enviado && <li>Enviou em {dataHora(a.enviado)}.{a.mudouDepois && " Mexeu depois e ainda não enviou de novo."}</li>}
-            {!a.online && <li>{a.visto ? `Visto em ${dataHora(a.visto)}, em ${ondeEsta(a)}.` : ondeEsta(a) === "Ainda não abriu" ? "Ainda não abriu o cadastro." : `Parou em ${ondeEsta(a)}.`}</li>}
+            {!a.online && (a.visto || ondeEsta(a) !== "Terminou") && <li>{a.visto ? `Visto em ${dataHora(a.visto)}${ondeEsta(a) === "Terminou" ? "" : `, em ${ondeEsta(a)}`}.` : ondeEsta(a) === "Ainda não abriu" ? "Ainda não abriu o cadastro." : `Parou em ${ondeEsta(a)}.`}</li>}
             {a.editadoEquipe && <li>A equipe editou em {dataHora(a.editadoEquipe)}.</li>}
             <li>{a.temSenha ? "Já criou a senha." : "Ainda não criou a senha."}</li>
           </ul>
@@ -85,9 +84,11 @@ export default async function Ficha({ params }: { params: Promise<{ id: string }
       <div className="ficha-acoes">
         <a className="botao" href={editar}>Editar cadastro</a>
         <Revisar id={a.id} revisado={a.revisado === "sim"} />
+        <a className="texto-botao" href={`${editar}/perfil`}>Ver perfil</a>
         {a.whatsapp && <a className="texto-botao" target="_blank" rel="noreferrer" href={`https://wa.me/${a.whatsapp}?text=${encodeURIComponent(mensagemPara(a))}`}>WhatsApp</a>}
         <CopiarLink link={a.link} />
         <TrocarLink id={a.id} />
+        {a.temSenha && <ZerarSenha id={a.id} nome={a.nome} />}
         <Pausar id={a.id} nome={a.nome} pausado={a.situacao === "pausado"} />
         <Excluir id={a.id} nome={a.convite} />
       </div>

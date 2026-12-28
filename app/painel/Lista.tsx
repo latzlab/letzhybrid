@@ -116,7 +116,7 @@ export function Lista({ time }: { time: Item[] }) {
       </table>
       {!lista.length && (
         <p style={{ padding: "24px 0" }}>
-          {time.length ? "Ninguém com estes filtros." : "Nenhum convite ainda. Crie o primeiro abaixo."}
+          {time.length ? "Ninguém com estes filtros." : "Nenhum convite ainda. Crie o primeiro em Novo atleta."}
         </p>
       )}
       {filtrando && <button type="button" className="texto-botao" onClick={() => window.history.replaceState(null, "", location.pathname)}>Limpar filtros</button>}

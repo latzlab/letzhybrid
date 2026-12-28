@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 import { createHmac, randomInt } from "node:crypto";
 import { abrirBanco, criarSql } from "../lib/conexao.mjs";
 
@@ -34,7 +34,17 @@ export const test = base.extend<{ atleta: { id: string; link: string; convite: s
     await sql`delete from atletas where id = ${id}`;
   },
 });
-export { expect } from "@playwright/test";
+export { expect };
+
+export async function entrarNoPainel(page: Page) {
+  await page.goto("/painel/entrar");
+  await page.getByLabel("Senha da equipe").fill(process.env.PAINEL_SENHA!);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page.getByRole("heading", { name: "Visão geral", exact: true })).toBeVisible();
+}
+/** A página abriu, mas antes de o React assumir o elemento o clique não faz nada. */
+export const pronto = (alvo: Locator) =>
+  expect.poll(() => alvo.evaluate((e) => Object.keys(e).some((k) => k.startsWith("__reactProps")))).toBe(true);
 
 // PNG de 1 px válido, repetido até o tamanho pedido.
 export const png = (bytes = 70) =>

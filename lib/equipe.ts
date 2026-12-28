@@ -1,8 +1,9 @@
 import "server-only";
+import { cache } from "react";
 import { linkPessoal, type Atleta } from "./atleta";
 import { urlArquivo } from "./armazenamento";
 import { sql } from "./banco";
-import { ETAPAS, progresso, Rascunho, resumir, type Arquivo, type ResumoEtapa } from "./cadastro";
+import { ETAPAS, progresso, Rascunho, resumir, type Arquivo, type Dados, type ResumoEtapa } from "./cadastro";
 
 export type Situacao = Atleta["situacao"] | "pausado";
 export type NoPainel = {
@@ -35,8 +36,15 @@ type Linha = Atleta & {
   arquivos: Pick<Arquivo, "id" | "categoria">[];
 };
 
+export type Membro = { a: NoPainel; d: Dados; fotos: number; videos: number };
+
 /** O time com tudo o que o painel mostra. Com `id`, só aquele atleta. */
-export async function verTime(id?: string): Promise<NoPainel[]> {
+export const verTime = async (id?: string): Promise<NoPainel[]> => (await ler(id)).map((m) => m.a);
+/** O mesmo, com as respostas do cadastro. Só para montar páginas no servidor. */
+export const verRespostas = () => ler(undefined);
+
+// O menu e a página pedem os mesmos dados: uma consulta só por carregamento.
+const ler = cache(async (id: string | undefined): Promise<Membro[]> => {
   const linhas = (await sql`
     select a.id, a.nome_convite, a.whatsapp_convite, a.link_versao, a.senha_hash is not null as tem_senha, a.situacao, a.rascunho,
       a.atualizado_em, a.enviado_em, a.pausado_em, a.etapa_atual, a.visto_em, a.revisado_em, a.editado_equipe_em,
@@ -56,7 +64,8 @@ export async function verTime(id?: string): Promise<NoPainel[]> {
     const enviado = a.situacao === "enviado" && !mudouDepois;
     const feitas = progresso(d, a.arquivos, enviado);
     const foto = a.arquivos.find((f) => f.categoria === "perfil");
-    return {
+    const quantos = (c: string) => a.arquivos.filter((f) => f.categoria === c).length;
+    const no: NoPainel = {
       id: a.id,
       nome: d.nome || a.nome_convite,
       convite: a.nome_convite,
@@ -76,16 +85,19 @@ export async function verTime(id?: string): Promise<NoPainel[]> {
       mudouDepois,
       editadoEquipe: iso(a.editado_equipe_em),
       revisado: !a.revisado_em ? "nao" : mudanca && mudanca > a.revisado_em ? "mudou" : "sim",
-    } satisfies NoPainel;
+    };
+    return { a: no, d, fotos: quantos("foto"), videos: quantos("video") };
   });
-}
+});
 
 /** Mensagem pronta para o WhatsApp, de acordo com o ponto em que a pessoa parou. */
 export function mensagemPara(a: NoPainel) {
   const oi = `Fala, ${a.nome.split(" ")[0]}!`;
+  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+  const entrar = a.temSenha ? `Entre em ${site}, em "Já tenho cadastro", com o seu e-mail e a sua senha.` : `Este é o seu link: ${a.link}`;
+  if (a.situacao === "enviado" && a.mudouDepois) return `${oi} Você mudou dados depois de enviar o cadastro. Falta só enviar de novo. ${entrar}\n\nLETZ BORA!`;
   if (a.situacao === "enviado" || a.situacao === "pausado") return oi;
   if (!a.temSenha) return `${oi} Este é o seu link para o cadastro do time LETZ Hybrid Club. É só seu e salva sozinho, pode parar e voltar: ${a.link}\n\nLETZ BORA!`;
   const faltam = ETAPAS.filter((_, i) => i < 7 && !a.feitas[i]).map((e) => e.titulo);
-  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
-  return `${oi} Seu cadastro do time está quase lá. ${faltam.length ? `Falta: ${faltam.join(", ")}.` : "Falta só enviar."} Entre em ${site}, em "Já tenho cadastro", com o seu e-mail e a sua senha.\n\nLETZ BORA!`;
+  return `${oi} Seu cadastro do time está quase lá. ${faltam.length ? `Falta: ${faltam.join(", ")}.` : "Falta só enviar."} ${entrar}\n\nLETZ BORA!`;
 }

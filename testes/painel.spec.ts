@@ -1,13 +1,7 @@
 import type { Page } from "@playwright/test";
-import { expect, png, sql, test } from "./apoio";
+import { entrarNoPainel, expect, png, sql, test } from "./apoio";
 
 const PREENCHIDO = { nome: "Teste Automático", apelido: "Auto", cidade: "Goiânia", bioCurta: "Treino às 6h." };
-async function entrarNoPainel(page: Page) {
-  await page.goto("/painel/entrar");
-  await page.getByLabel("Senha da equipe").fill(process.env.PAINEL_SENHA!);
-  await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Time", exact: true })).toBeVisible();
-}
 const preencher = (id: string, dados: object = PREENCHIDO) =>
   sql`update atletas set situacao = 'preenchendo', rascunho = ${JSON.stringify(dados)}::jsonb where id = ${id}`;
 const rascunho = async (id: string) => (await sql`select rascunho from atletas where id = ${id}`)[0].rascunho;
@@ -19,6 +13,7 @@ test("acompanhar: etapa em que está, filtros e busca", async ({ page, atleta })
   expect((await aviso(6)).status()).toBe(204);
   expect((await aviso(99)).status()).toBe(400);
   await entrarNoPainel(page);
+  await page.goto("/painel/atletas");
   const linha = linhaDe(page, atleta.id);
   await expect(linha.getByText("6 · Números")).toBeVisible();
   await expect(linha.getByText("Com a página aberta")).toBeVisible();
@@ -122,7 +117,7 @@ test("excluir pede o nome e apaga também os arquivos", async ({ page, atleta })
   expect(await sql`select 1 from atletas where id = ${atleta.id}`).toHaveLength(1);
   await page.getByLabel("para confirmar").fill("teste automatico");
   await page.getByRole("button", { name: "Excluir de vez" }).click();
-  await expect(page).toHaveURL("/painel", { timeout: 20_000 });
+  await expect(page).toHaveURL("/painel/atletas", { timeout: 20_000 });
   expect(await sql`select 1 from atletas where id = ${atleta.id}`).toHaveLength(0);
   const segredo = process.env.SUPABASE_CHAVE_SECRETA!;
   const resto = await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/info/${process.env.SUPABASE_BUCKET}/${chave}`, {
@@ -142,9 +137,9 @@ test("acesso da equipe só com a sessão do painel", async ({ page, request, atl
 test("painel não passa da largura da tela", async ({ page, atleta }) => {
   await preencher(atleta.id);
   await entrarNoPainel(page);
-  for (const url of ["/painel", `/painel/${atleta.id}`, `/revisar/${atleta.id}#etapa-6`]) {
+  for (const url of ["/painel", "/painel/atletas", "/painel/acessos", "/painel/perfis", "/painel/provas", "/painel/uniformes", `/painel/${atleta.id}`, `/revisar/${atleta.id}/perfil`, `/revisar/${atleta.id}#etapa-6`]) {
     await page.goto(url);
-    await expect(page.locator("h1, h2").first()).toBeVisible();
+    await expect(page.locator("h1:visible, h2:visible").first()).toBeVisible();
     const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(sobra, url).toBeLessThanOrEqual(0);
   }

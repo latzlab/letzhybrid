@@ -1,9 +1,9 @@
 "use client";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { acaoConvidar, acaoConvite, acaoEntrar, acaoExcluir, acaoPausar, acaoRevisar, acaoTrocarLink } from "./acoes";
+import { acaoConvidar, acaoConvite, acaoEntrar, acaoExcluir, acaoPausar, acaoRevisar, acaoTrocarLink, acaoZerarSenha } from "./acoes";
 
-export function CopiarLink({ link }: { link: string }) {
+export function CopiarLink({ link, rotulo = "Copiar link" }: { link: string; rotulo?: string }) {
   const [feito, setFeito] = useState(false);
   return (
     <button
@@ -15,7 +15,7 @@ export function CopiarLink({ link }: { link: string }) {
         setTimeout(() => setFeito(false), 2000);
       }}
     >
-      {feito ? "Copiado" : "Copiar link"}
+      {feito ? "Copiado" : rotulo}
     </button>
   );
 }
@@ -36,22 +36,53 @@ export function TrocarLink({ id }: { id: string }) {
   );
 }
 
-export function Convidar() {
-  const [erro, acao, enviando] = useActionState(acaoConvidar, "");
+export function ZerarSenha({ id, nome }: { id: string; nome: string }) {
+  const [ocupado, iniciar] = useTransition();
   return (
-    <form action={acao} className="convidar">
-      <h2>Convidar atleta</h2>
-      <div className="campo">
-        <label htmlFor="nome">Nome</label>
-        <div className="caixa"><input id="nome" name="nome" required maxLength={120} autoComplete="off" /></div>
-      </div>
-      <div className="campo">
-        <label htmlFor="whatsapp">WhatsApp<span className="opcional"> opcional</span></label>
-        <div className="caixa"><input id="whatsapp" name="whatsapp" type="tel" className="mono" placeholder="(11) 90000-0000" autoComplete="off" /></div>
-      </div>
-      <button className="botao" disabled={enviando}>Criar convite</button>
-      {erro && <p className="erro" role="alert">{erro}</p>}
-    </form>
+    <button
+      type="button" className="texto-botao" disabled={ocupado}
+      onClick={() => {
+        if (confirm(`Zerar a senha de ${nome}? O link atual também deixa de valer. Depois, mande o link novo para a pessoa criar outra senha. Até lá, o cadastro volta a abrir pela lista de nomes, com o token do time.`)) iniciar(() => acaoZerarSenha(id));
+      }}
+    >
+      Zerar senha
+    </button>
+  );
+}
+
+/** Botão e janela para criar o convite. Ao criar, abre a ficha nova. */
+export function NovoAtleta() {
+  const janela = useRef<HTMLDialogElement>(null);
+  const [erro, acao, enviando] = useActionState(async (antes: string, formulario: FormData) => {
+    const r = await acaoConvidar(antes, formulario);
+    if (!r) janela.current?.close();
+    return r;
+  }, "");
+  const caminho = usePathname();
+  useEffect(() => janela.current?.close(), [caminho]);
+  return (
+    <>
+      <button type="button" className="botao" onClick={() => janela.current?.showModal()}>Novo atleta</button>
+      <dialog ref={janela} className="janela" aria-labelledby="novo-titulo">
+        <form action={acao}>
+          <h2 id="novo-titulo" className="titulo">Novo atleta</h2>
+          <p>Cria o convite e abre a ficha, onde está o link pessoal para mandar.</p>
+          <div className="campo">
+            <label htmlFor="novo-nome">Nome</label>
+            <div className="caixa"><input id="novo-nome" name="nome" required maxLength={120} autoComplete="off" /></div>
+          </div>
+          <div className="campo">
+            <label htmlFor="novo-whatsapp">WhatsApp<span className="opcional"> opcional</span></label>
+            <div className="caixa"><input id="novo-whatsapp" name="whatsapp" type="tel" className="mono" placeholder="(11) 90000-0000" autoComplete="off" /></div>
+          </div>
+          {erro && <p className="erro" role="alert">{erro}</p>}
+          <div className="entrada-botoes">
+            <button className="botao" disabled={enviando}>{enviando ? "Criando" : "Criar convite"}</button>
+            <button type="button" className="texto-botao" onClick={() => janela.current?.close()}>Cancelar</button>
+          </div>
+        </form>
+      </dialog>
+    </>
   );
 }
 
@@ -90,7 +121,7 @@ export function BotaoAtualizar() {
   const rota = useRouter();
   const [ocupado, iniciar] = useTransition();
   return (
-    <button type="button" className="botao" disabled={ocupado} onClick={() => iniciar(() => rota.refresh())}>
+    <button type="button" className="botao contorno" disabled={ocupado} onClick={() => iniciar(() => rota.refresh())}>
       {ocupado ? "Atualizando" : "Atualizar"}
     </button>
   );
