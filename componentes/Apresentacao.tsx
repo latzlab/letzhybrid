@@ -17,7 +17,7 @@ const CORES = ["limao", "preto", "claro", "limao"] as const;
 const ULTIMO = 3;
 
 /** Abertura do primeiro acesso: mostra como funciona e termina com a criação da senha. */
-export function Apresentacao({ convite, primeiroNome, email, soSenha, antes, sair }: {
+export function Apresentacao({ convite, primeiroNome, email, soSenha, antes, falhou, sair }: {
   convite: string;
   primeiroNome: string;
   email: string;
@@ -25,6 +25,8 @@ export function Apresentacao({ convite, primeiroNome, email, soSenha, antes, sai
   soSenha?: boolean;
   /** Termina o que estiver salvando, porque a senha nova troca o link. */
   antes: () => Promise<void>;
+  /** A senha não foi guardada: o link atual continua valendo. */
+  falhou: () => void;
   sair?: () => void;
 }) {
   const [passo, setPasso] = useState(soSenha ? ULTIMO : 0);
@@ -76,7 +78,7 @@ export function Apresentacao({ convite, primeiroNome, email, soSenha, antes, sai
           {passo === 0 && <p className="ap-texto">Este é o seu cadastro no time. Em três telas você vê como funciona, cria a sua senha e começa.</p>}
           {passo === 1 && <Percurso />}
           {passo === 2 && <Separar />}
-          {passo === ULTIMO && <CriarSenha {...{ convite, email, antes }} trocar={soSenha} />}
+          {passo === ULTIMO && <CriarSenha {...{ convite, email, antes, falhou }} trocar={soSenha} />}
           {passo < ULTIMO && (
             <div className="ap-botoes">
               {passo > 0 && <button type="button" className="botao contorno" onClick={() => ir(passo - 1)}>Voltar</button>}
@@ -181,7 +183,7 @@ function Separar() {
   );
 }
 
-function CriarSenha({ convite, email: inicial, antes, trocar }: { convite: string; email: Dados["email"]; antes: () => Promise<void>; trocar?: boolean }) {
+function CriarSenha({ convite, email: inicial, antes, falhou, trocar }: { convite: string; email: Dados["email"]; antes: () => Promise<void>; falhou: () => void; trocar?: boolean }) {
   const [email, setEmail] = useState(inicial);
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState("");
@@ -197,6 +199,7 @@ function CriarSenha({ convite, email: inicial, antes, trocar }: { convite: strin
       const r = await chamar<{ convite: string }>(convite, "/api/acesso", { method: "POST", body: JSON.stringify({ email, senha }) });
       location.replace(`/a/${r.convite}${trocar ? "" : "#etapa-1"}`);
     } catch (falha) {
+      falhou();
       setErro((falha as Error).message);
       setEnviando(false);
     }

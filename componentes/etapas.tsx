@@ -249,7 +249,7 @@ export function Conteudo() {
 }
 
 export function Fechar({ pendencias, feitas, ir }: { pendencias: Erros[]; feitas: boolean[]; ir: (etapa: number, campo?: string) => void }) {
-  const { d, mudar, erros, tocar } = useCadastro();
+  const { d, mudar, erros, tocar, equipe } = useCadastro();
   return (
     <>
       <ol className="resumo">
@@ -269,6 +269,14 @@ export function Fechar({ pendencias, feitas, ir }: { pendencias: Erros[]; feitas
           );
         })}
       </ol>
+      {equipe ? (
+        <Bloco titulo="Autorizações" texto="Só o atleta pode marcar estas respostas.">
+          <ul className="termo">
+            <li>Uso de imagem: <strong>{{ sim: "autorizou", nao: "não autorizou" }[d.autorizaImagem] ?? "ainda não respondeu"}</strong></li>
+            <li>Dados do cadastro: <strong>{d.autorizaDados ? "autorizou" : "ainda não autorizou"}</strong></li>
+          </ul>
+        </Bloco>
+      ) : (
       <Bloco titulo="Autorizações">
         <div className="campo termo">
           <p>{TEXTO_IMAGEM}</p>
@@ -291,6 +299,7 @@ export function Fechar({ pendencias, feitas, ir }: { pendencias: Erros[]; feitas
           {erros.autorizaDados && <p className="erro">{erros.autorizaDados}</p>}
         </div>
       </Bloco>
+      )}
     </>
   );
 }

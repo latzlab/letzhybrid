@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Arquivo, conferir, type Dados, ETAPAS, progresso } from "@/lib/cadastro";
 import { Apresentacao } from "./Apresentacao";
 import { Capa } from "./Capa";
-import { chamar, Contexto } from "./contexto";
+import { chamar, Contexto, Recusa } from "./contexto";
 import { Conteudo, Endereco, Fechar, Historia, Medidas, Numeros, Provas, Voce } from "./etapas";
 import { Simbolo } from "./Marca";
 import { gsap, parado, useGSAP } from "./movimento";
@@ -19,7 +19,10 @@ const quando = (iso: string) =>
 
 export function Cadastro(p: {
   convite: string;
+  /** Edição pelo painel: endereço da ficha para onde voltar e o que fazer ao concluir. */
+  equipe?: { ficha: string; concluir: () => Promise<void> };
   primeiroNome: string;
+  nome?: string;
   temSenha: boolean;
   situacao: "convidado" | "preenchendo" | "enviado";
   enviadoEm: string | null;
@@ -27,7 +30,7 @@ export function Cadastro(p: {
   dadosIniciais: Dados;
   arquivosIniciais: Arquivo[];
 }) {
-  const { convite } = p;
+  const { convite, equipe } = p;
   const [tela, setTela] = useState<Tela>("capa");
   const [d, setD] = useState(p.dadosIniciais);
   const [arquivos, setArquivos] = useState(p.arquivosIniciais);
@@ -35,38 +38,52 @@ export function Cadastro(p: {
   const [mudou, setMudou] = useState(p.mudouDepois);
   const [tocados, setTocados] = useState<Set<string>>(new Set());
   const [cobrar, setCobrar] = useState<Set<number>>(new Set());
-  const [salvo, setSalvo] = useState<"nada" | "salvando" | "salvo" | "erro">("nada");
+  const [salvo, setSalvo] = useState<"nada" | "salvando" | "salvo" | "erro" | "fechado">("nada");
   const [envio, setEnvio] = useState({ enviando: false, erro: "" });
 
   // ---------- Salvar sozinho ----------
   const atual = useRef(d);
-  const pendente = useRef(false);
+  // Campos mudados e ainda não salvos. Só eles viajam, para não apagar o que outra pessoa escreveu nos demais.
+  const pendente = useRef(new Set<keyof Dados>());
+  const parte = () => JSON.stringify(Object.fromEntries([...pendente.current].map((c) => [c, atual.current[c]])));
+  // Enquanto a senha é trocada, o link atual deixa de valer: a recusa é esperada, e quem leva ao link novo é a tela da senha.
+  const trocando = useRef(false);
+  const fechar = useCallback(() => {
+    if (trocando.current) return;
+    setSalvo("fechado");
+    // Pausado, excluído ou senha trocada em outro lugar: a própria página explica.
+    if (!equipe) location.replace(location.pathname);
+  }, [equipe]);
   const fila = useRef<Promise<void>>(Promise.resolve());
   const relogio = useRef<ReturnType<typeof setTimeout>>(undefined);
   const salvar = useCallback((): Promise<void> => {
     clearTimeout(relogio.current);
     // Um por vez, para um salvamento antigo nunca passar por cima do novo.
     fila.current = fila.current.then(async () => {
-      if (!pendente.current) return;
-      pendente.current = false;
+      if (!pendente.current.size) return;
+      const indo = [...pendente.current];
+      const corpo = parte();
+      pendente.current.clear();
       setSalvo("salvando");
       try {
-        await chamar(convite, "/api/cadastro", { method: "PUT", body: JSON.stringify(atual.current) });
-        if (!pendente.current) setSalvo("salvo");
-      } catch {
-        pendente.current = true;
+        await chamar(convite, "/api/cadastro", { method: "PUT", body: corpo });
+        if (!pendente.current.size) setSalvo("salvo");
+      } catch (e) {
+        for (const campo of indo) pendente.current.add(campo);
+        if (e instanceof Recusa && e.status === 401) return fechar();
         setSalvo("erro");
         relogio.current = setTimeout(salvar, 5000);
       }
     });
     return fila.current;
-  }, [convite]);
+  }, [convite, fechar]);
   const mudar = useCallback(
-    (parte: Partial<Dados> | ((d: Dados) => Partial<Dados>)) => {
-      atual.current = { ...atual.current, ...(typeof parte === "function" ? parte(atual.current) : parte) };
+    (mudanca: Partial<Dados> | ((d: Dados) => Partial<Dados>)) => {
+      const novo = typeof mudanca === "function" ? mudanca(atual.current) : mudanca;
+      atual.current = { ...atual.current, ...novo };
+      for (const campo of Object.keys(novo)) pendente.current.add(campo as keyof Dados);
       setD(atual.current);
       setMudou(true);
-      pendente.current = true;
       clearTimeout(relogio.current);
       relogio.current = setTimeout(salvar, 800);
     },
@@ -75,12 +92,12 @@ export function Cadastro(p: {
   useEffect(() => {
     // Trocar de aplicativo no celular pode fechar a página: salva na saída.
     const saindo = () => {
-      if (document.visibilityState !== "hidden" || !pendente.current) return;
+      if (document.visibilityState !== "hidden" || !pendente.current.size) return;
       fetch("/api/cadastro", {
         method: "PUT",
         keepalive: true,
         headers: { "x-convite": convite, "content-type": "application/json" },
-        body: JSON.stringify(atual.current),
+        body: parte(),
       }).catch(() => {});
     };
     document.addEventListener("visibilitychange", saindo);
@@ -123,6 +140,23 @@ export function Cadastro(p: {
     titulo.current?.focus({ preventScroll: true });
   }, [tela]);
 
+  // ---------- Onde o atleta está ----------
+  useEffect(() => {
+    if (equipe) return;
+    const avisar = () => {
+      if (document.visibilityState !== "visible") return;
+      chamar(convite, "/api/cadastro/etapa", { method: "POST", body: JSON.stringify({ etapa: typeof tela === "number" ? tela + 1 : tela === "fim" ? 8 : 0 }) }).catch(
+        (e) => e instanceof Recusa && e.status === 401 && fechar(),
+      );
+    };
+    const inicio = setTimeout(avisar, 400);
+    const pulso = setInterval(avisar, 60_000);
+    return () => {
+      clearTimeout(inicio);
+      clearInterval(pulso);
+    };
+  }, [tela, convite, equipe, fechar]);
+
   // ---------- Conferência ----------
   const temFoto = arquivos.some((a) => a.categoria === "perfil");
   const pendencias = useMemo(() => conferir(d, temFoto), [d, temFoto]);
@@ -139,7 +173,8 @@ export function Cadastro(p: {
 
   function continuar() {
     const faltando = Object.keys(pendencias[etapa]);
-    if (faltando.length) {
+    // A equipe pode corrigir um campo sem ter de completar os outros.
+    if (faltando.length && !equipe) {
       setCobrar((c) => new Set(c).add(etapa));
       focar(faltando[0]);
       return;
@@ -147,6 +182,18 @@ export function Cadastro(p: {
     ir(etapa + 1);
   }
   async function enviar() {
+    if (equipe) {
+      setEnvio({ enviando: true, erro: "" });
+      await salvar();
+      if (pendente.current.size) return setEnvio({ enviando: false, erro: "Não deu para salvar. Confira a internet e tente de novo." });
+      try {
+        await equipe.concluir();
+        location.href = equipe.ficha;
+      } catch {
+        setEnvio({ enviando: false, erro: "Não deu para concluir. Tente de novo." });
+      }
+      return;
+    }
     setCobrar((c) => new Set(c).add(7));
     const etapaComErro = pendencias.findIndex((e) => Object.keys(e).length);
     if (etapaComErro >= 0) {
@@ -158,9 +205,10 @@ export function Cadastro(p: {
     }
     setEnvio({ enviando: true, erro: "" });
     try {
+      // Quem nunca salvou nada (só tem o que o convite sugeriu) também passa por aqui.
       await salvar();
-      const r = await chamar<{ enviado: string }>(convite, "/api/cadastro/enviar", { method: "POST", body: JSON.stringify(atual.current) });
-      pendente.current = false;
+      if (pendente.current.size) throw new Error("Sem conexão. Confira a internet e tente de novo.");
+      const r = await chamar<{ enviado: string }>(convite, "/api/cadastro/enviar", { method: "POST", body: JSON.stringify({ usarSalvo: true }) });
       clearTimeout(relogio.current);
       setEnviadoEm(r.enviado);
       setMudou(false);
@@ -172,8 +220,8 @@ export function Cadastro(p: {
   }
 
   const contexto = useMemo(
-    () => ({ convite, d, mudar, erros: visiveis, tocar, arquivos, setArquivos }),
-    [convite, d, mudar, visiveis, tocar, arquivos],
+    () => ({ convite, equipe: Boolean(equipe), d, mudar, erros: visiveis, tocar, arquivos, setArquivos }),
+    [convite, equipe, d, mudar, visiveis, tocar, arquivos],
   );
 
   const folha = useRef<HTMLDivElement>(null);
@@ -189,15 +237,25 @@ export function Cadastro(p: {
     { dependencies: [tela], scope: folha },
   );
 
-  const abertura = tela === "capa" && !p.temSenha && p.situacao === "convidado" && salvo === "nada";
-  if (tela === "senha" || abertura)
+  async function voltarParaFicha() {
+    await salvar();
+    if (!pendente.current.size || confirm("A última mudança não foi salva. Sair mesmo assim?")) location.href = equipe!.ficha;
+  }
+  const abertura = tela === "capa" && !p.temSenha && p.situacao !== "enviado" && salvo === "nada";
+  if (!equipe && (tela === "senha" || abertura))
     return (
       <Apresentacao
-        convite={convite} primeiroNome={p.primeiroNome} email={d.email} antes={salvar}
+        convite={convite} primeiroNome={p.primeiroNome} email={d.email} antes={() => {
+          trocando.current = true;
+          return salvar();
+        }}
+        falhou={() => {
+          trocando.current = false;
+        }}
         soSenha={!abertura} sair={abertura ? undefined : () => ir("capa")}
       />
     );
-  if (tela === "capa" || tela === "fim") {
+  if (!equipe && (tela === "capa" || tela === "fim")) {
     const fim = tela === "fim";
     const comecou = p.situacao !== "convidado" || salvo !== "nada";
     const proxima = Math.max(0, feitas.findIndex((f, i) => !f && (i === 7 || Object.keys(pendencias[i]).length > 0)));
@@ -230,12 +288,12 @@ export function Cadastro(p: {
       <div className="etapa" ref={folha}>
         <header className="lado">
           <div className="lado-topo">
-            <button type="button" className="lado-marca" onClick={() => ir("capa")} aria-label="Voltar para a capa">
+            <button type="button" className="lado-marca" onClick={() => (equipe ? voltarParaFicha() : ir("capa"))} aria-label={equipe ? "Voltar para a ficha" : "Voltar para a capa"}>
               <Simbolo />
-              <span className="rotulo">LETZ Hybrid Club</span>
+              <span className="rotulo">{equipe ? "Voltar à ficha" : "LETZ Hybrid Club"}</span>
             </button>
-            <p className="rotulo estado" role="status" data-erro={salvo === "erro" || undefined}>
-              {{ nada: "", salvando: "Salvando", salvo: "Salvo", erro: "Sem conexão" }[salvo]}
+            <p className="rotulo estado" role="status" data-erro={salvo === "erro" || salvo === "fechado" || undefined}>
+              {{ nada: "", salvando: "Salvando", salvo: "Salvo", erro: "Sem conexão", fechado: equipe ? "Entre no painel de novo" : "Fechado" }[salvo]}
             </p>
           </div>
           <Splits feitas={feitas} atual={etapa} ir={ir} />
@@ -245,7 +303,7 @@ export function Cadastro(p: {
               <span className="so-leitor">Etapa {etapa + 1} de 8: </span>
               {ETAPAS[etapa].titulo}
             </h1>
-            <p>{ETAPAS[etapa].texto}</p>
+            <p>{equipe ? `Você está editando o cadastro de ${p.nome}. Salva sozinho.` : ETAPAS[etapa].texto}</p>
           </div>
         </header>
         <main className="folha">
@@ -264,7 +322,7 @@ export function Cadastro(p: {
                 <button type="button" className="botao contorno" onClick={() => ir(etapa - 1)}>Voltar</button>
               )}
               <button type="submit" className="botao" disabled={envio.enviando}>
-                {etapa < 7 ? "Continuar" : envio.enviando ? "Enviando" : enviadoEm ? "Enviar de novo" : "Enviar cadastro"}
+                {etapa < 7 ? "Continuar" : equipe ? (envio.enviando ? "Concluindo" : "Concluir revisão") : envio.enviando ? "Enviando" : enviadoEm ? "Enviar de novo" : "Enviar cadastro"}
               </button>
               <p className="erro pe-erro" role="alert">
                 {etapa === 7 ? envio.erro : cobrar.has(etapa) && Object.keys(visiveis).length ? "Confira os campos marcados." : ""}

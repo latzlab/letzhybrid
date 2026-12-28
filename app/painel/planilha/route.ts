@@ -26,12 +26,12 @@ const celula = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace
 
 export async function GET() {
   if (!(await dentroDoPainel())) return new Response("Entre no painel primeiro.", { status: 401 });
-  const time = await sql`select nome_convite, situacao, rascunho, enviado_em from atletas order by nome_convite`;
+  const time = await sql`select nome_convite, situacao, rascunho, enviado_em, pausado_em from atletas order by nome_convite`;
   const linhas = [
     ["Convite", "Situação", "Enviado em", ...COLUNAS.map(([nome]) => nome)],
     ...time.map((a) => {
       const d = Rascunho.parse(a.rascunho);
-      return [a.nome_convite, SITUACAO[a.situacao as keyof typeof SITUACAO], a.enviado_em ? dataHora(a.enviado_em) : "", ...COLUNAS.map(([, ler]) => ler(d))];
+      return [a.nome_convite, SITUACAO[(a.pausado_em ? "pausado" : a.situacao) as keyof typeof SITUACAO], a.enviado_em ? dataHora(a.enviado_em) : "", ...COLUNAS.map(([, ler]) => ler(d))];
     }),
   ];
   // BOM e ponto e vírgula: o Excel em português abre com acentos e colunas certas.

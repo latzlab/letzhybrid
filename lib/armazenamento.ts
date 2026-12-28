@@ -44,6 +44,18 @@ export async function apagar(chaves: string[]) {
   if (!r.ok) throw new Error(`Storage recusou a exclusão (${r.status})`);
 }
 
+/** Apaga tudo o que o atleta enviou, inclusive envio que ficou pela metade. */
+export async function apagarPasta(atletaId: string) {
+  const pasta = `atletas/${atletaId}/`;
+  for (;;) {
+    const r = await storage("POST", `list/${SUPABASE_BUCKET}`, { prefix: pasta, limit: 500 });
+    if (!r.ok) throw new Error(`Storage recusou a lista (${r.status})`);
+    const nomes = ((await r.json()) as { name: string }[]).map((o) => pasta + o.name);
+    if (!nomes.length) return;
+    await apagar(nomes);
+  }
+}
+
 // Endereço de leitura com validade, para a foto abrir em <img> sem expor o arquivo.
 const DIA = 86_400_000;
 const selo = (id: string, ate: string) => assinar("arquivo", `${id}:${ate}`).subarray(0, 16);

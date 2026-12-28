@@ -3,6 +3,7 @@ import { cache } from "react";
 import { assinar, iguais } from "./assinatura";
 import { sql } from "./banco";
 import { urlArquivo } from "./armazenamento";
+import { dentroDoPainel } from "./painel";
 import { mascaraTelefone, Rascunho, type Arquivo, type Dados } from "./cadastro";
 
 export type Atleta = {
@@ -15,6 +16,7 @@ export type Atleta = {
   rascunho: unknown;
   atualizado_em: Date;
   enviado_em: Date | null;
+  pausado_em: Date | null;
 };
 
 // O link carrega o id do atleta e uma assinatura. Nada secreto fica gravado no banco.
@@ -33,12 +35,32 @@ export const atletaDoLink = cache(async (codigo: string): Promise<Atleta | null>
   if (bytes.length !== 32) return null;
   const id = bytes.subarray(0, 16).toString("hex").replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
   const [atleta] = (await sql`
-    select id, nome_convite, whatsapp_convite, link_versao, senha_hash is not null as tem_senha, situacao, rascunho, atualizado_em, enviado_em
+    select id, nome_convite, whatsapp_convite, link_versao, senha_hash is not null as tem_senha, situacao, rascunho, atualizado_em, enviado_em, pausado_em
     from atletas where id = ${id}`) as Atleta[];
   return atleta && iguais(bytes.subarray(16), prova(atleta.id, atleta.link_versao)) ? atleta : null;
 });
 
-export const atletaDaRequisicao = (r: Request) => atletaDoLink(r.headers.get("x-convite") ?? "");
+const EQUIPE = "equipe:";
+/** Credencial que o painel usa no lugar do link pessoal. Só vale junto com a sessão do painel. */
+export const convitePelaEquipe = (id: string) => EQUIPE + id;
+
+/** Quem está pedindo: o atleta, pelo link pessoal, ou a equipe, pelo painel. Cadastro pausado só abre para a equipe. */
+export async function atletaDaRequisicao(r: Request): Promise<(Atleta & { equipe: boolean }) | null> {
+  const convite = r.headers.get("x-convite") ?? "";
+  if (convite.startsWith(EQUIPE)) {
+    const atleta = (await dentroDoPainel()) ? await atletaPorId(convite.slice(EQUIPE.length)) : null;
+    return atleta && { ...atleta, equipe: true };
+  }
+  const atleta = await atletaDoLink(convite);
+  return atleta && !atleta.pausado_em ? { ...atleta, equipe: false } : null;
+}
+export async function atletaPorId(id: string): Promise<Atleta | null> {
+  const [atleta] = (await sql`
+    select id, nome_convite, whatsapp_convite, link_versao, senha_hash is not null as tem_senha, situacao, rascunho,
+      atualizado_em, enviado_em, pausado_em
+    from atletas where id::text = ${id}`) as Atleta[];
+  return atleta ?? null;
+}
 
 /** O WhatsApp mostra alguns celulares sem o nono dígito; o formulário já sugere com ele. */
 function celular(whatsapp: string | null) {

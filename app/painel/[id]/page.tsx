@@ -1,19 +1,22 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { arquivosDoAtleta, type Atleta } from "@/lib/atleta";
-import { sql } from "@/lib/banco";
+import { arquivosDoAtleta, atletaPorId } from "@/lib/atleta";
 import { limparInstagram, NUMEROS, Rascunho, type ProvaDados } from "@/lib/cadastro";
+import { mensagemPara, verTime } from "@/lib/equipe";
 import { exigirPainel } from "@/lib/painel";
-import { dataHora, SITUACAO } from "../formato";
+import { Atualizar, Convite, CopiarLink, Excluir, Pausar, Revisar, TrocarLink } from "../controles";
+import { dataHora, ondeEsta, SITUACAO } from "../formato";
 
-function Dados({ titulo, itens }: { titulo: string; itens: [string, string, "largo"?][] }) {
-  const cheios = itens.filter(([, v]) => v);
-  if (!cheios.length) return null;
+/** Com `completo`, mostra também os campos vazios. */
+function Dados({ titulo, itens, completo }: { titulo: string; itens: [string, string, "largo"?][]; completo?: boolean }) {
+  const visiveis = completo ? itens : itens.filter(([, v]) => v);
+  if (!visiveis.length) return null;
   return (
     <section className="bloco">
       <header className="bloco-topo"><h2>{titulo}</h2></header>
       <dl>
-        {cheios.map(([nome, valor, largo]) => (
-          <div key={nome} className={largo}><dt>{nome}</dt><dd>{valor}</dd></div>
+        {visiveis.map(([nome, valor, largo], i) => (
+          <div key={i} className={valor ? largo : undefined}><dt>{nome}</dt><dd>{valor || <span className="dica">Não preencheu</span>}</dd></div>
         ))}
       </dl>
     </section>
@@ -51,41 +54,78 @@ function TabelaProvas({ titulo, provas }: { titulo: string; provas: ProvaDados[]
 export default async function Ficha({ params }: { params: Promise<{ id: string }> }) {
   await exigirPainel();
   const { id } = await params;
-  const [a] = (await sql`
-    select id, nome_convite, situacao, rascunho, atualizado_em, enviado_em from atletas where id::text = ${id}`) as Atleta[];
-  if (!a) notFound();
-  const d = Rascunho.parse(a.rascunho);
+  const [[a], linha] = await Promise.all([verTime(id), atletaPorId(id)]);
+  if (!a || !linha) notFound();
+  const d = Rascunho.parse(linha.rascunho);
   const arquivos = await arquivosDoAtleta(a.id);
-  const foto = arquivos.find((f) => f.categoria === "perfil");
   const resto = arquivos.filter((f) => f.categoria !== "perfil");
-  const mudou = a.enviado_em && new Date(a.atualizado_em) > new Date(a.enviado_em);
+  const editar = `/revisar/${a.id}`;
   return (
     <main className="ficha">
+      <Atualizar />
+      <Link className="texto-botao" href="/painel">Voltar ao time</Link>
       <div className="ficha-topo">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {foto && <img src={foto.url} alt="" />}
+        {a.foto && <img src={a.foto} alt="" />}
         <div>
-          <h1 className="titulo">{d.apelido || d.nome || a.nome_convite}</h1>
-          <p style={{ marginTop: 14 }}>
-            <span className="etiqueta rotulo" data-s={a.situacao}>{SITUACAO[a.situacao]}</span>{" "}
-            <span className="dica">
-              {a.enviado_em ? `em ${dataHora(a.enviado_em)}` : ""}
-              {mudou ? `. Mexeu depois, em ${dataHora(a.atualizado_em)}, e ainda não enviou de novo.` : ""}
-            </span>
+          <h1 className="titulo">{d.apelido || a.nome}</h1>
+          <p className="ficha-estado">
+            <span className="etiqueta rotulo" data-s={a.situacao}>{SITUACAO[a.situacao]}</span>
+            {a.revisado !== "nao" && <span className="etiqueta rotulo">{a.revisado === "sim" ? "Revisado" : "Mudou após revisão"}</span>}
+            {a.online && <span className="online">Com a página aberta em {ondeEsta(a)}</span>}
           </p>
+          <ul className="dica">
+            {a.enviado && <li>Enviou em {dataHora(a.enviado)}.{a.mudouDepois && " Mexeu depois e ainda não enviou de novo."}</li>}
+            {!a.online && <li>{a.visto ? `Visto em ${dataHora(a.visto)}, em ${ondeEsta(a)}.` : ondeEsta(a) === "Ainda não abriu" ? "Ainda não abriu o cadastro." : `Parou em ${ondeEsta(a)}.`}</li>}
+            {a.editadoEquipe && <li>A equipe editou em {dataHora(a.editadoEquipe)}.</li>}
+            <li>{a.temSenha ? "Já criou a senha." : "Ainda não criou a senha."}</li>
+          </ul>
         </div>
       </div>
-      <Dados titulo="Contato" itens={[
+      <div className="ficha-acoes">
+        <a className="botao" href={editar}>Editar cadastro</a>
+        <Revisar id={a.id} revisado={a.revisado === "sim"} />
+        {a.whatsapp && <a className="texto-botao" target="_blank" rel="noreferrer" href={`https://wa.me/${a.whatsapp}?text=${encodeURIComponent(mensagemPara(a))}`}>WhatsApp</a>}
+        <CopiarLink link={a.link} />
+        <TrocarLink id={a.id} />
+        <Pausar id={a.id} nome={a.nome} pausado={a.situacao === "pausado"} />
+        <Excluir id={a.id} nome={a.convite} />
+      </div>
+
+      <section className="bloco">
+        <header className="bloco-topo">
+          <h2>Andamento</h2>
+          <p>{a.feitas.filter(Boolean).length} de 8 etapas completas. Toque em uma etapa para editar.</p>
+        </header>
+        <ol className="andamento">
+          {a.etapas.map((e, i) => (
+            <li key={e.titulo}>
+              <a href={`${editar}#etapa-${i + 1}`} data-estado={e.estado} aria-label={`Editar etapa ${i + 1}, ${e.titulo}`}>
+                <span className="andamento-topo"><span className="mono">{String(i + 1).padStart(2, "0")}</span><strong>{e.titulo}</strong></span>
+                <span className="rotulo">{e.estado === "completa" ? "Completa" : e.faltam.length ? (e.estado === "vazia" ? "Vazia" : "Incompleta") : "Vazia, opcional"}</span>
+                {e.detalhe && <span>{e.detalhe}</span>}
+                {e.faltam.length > 0 && e.estado !== "completa" && <span className="erro">{e.faltam.length === 1 ? "Falta 1 item" : `Faltam ${e.faltam.length} itens`}</span>}
+                {a.etapa === i + 1 && ondeEsta(a) !== "Terminou" && <span className="aqui rotulo">{a.online ? "Está aqui agora" : "Parou aqui"}</span>}
+              </a>
+              {e.faltam.length > 0 && e.estado !== "completa" && (
+                <details><summary>Ver o que falta</summary><ul>{e.faltam.map((f, n) => <li key={n}>{f}</li>)}</ul></details>
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <Dados completo titulo="Contato" itens={[
         ["Nome", d.nome], ["Nascimento", d.nascimento], ["Categoria", d.categoria], ["E-mail", d.email],
         ["WhatsApp", d.telefone], ["Instagram", d.instagram && `@${limparInstagram(d.instagram)}`],
         ["Endereço", d.rua && `${d.rua}, ${d.numero}${d.complemento ? `, ${d.complemento}` : ""}\n${d.bairro}, ${d.cidade}, ${d.uf}\nCEP ${d.cep}`],
         ["Emergência", d.emergenciaNome && `${d.emergenciaNome}${d.emergenciaRelacao ? ` (${d.emergenciaRelacao})` : ""}\n${d.emergenciaTelefone}`],
       ]} />
-      <Dados titulo="Medidas" itens={[
+      <Dados completo titulo="Medidas" itens={[
         ["Altura", d.altura && `${d.altura} cm`], ["Peso", d.peso && `${d.peso} kg`], ["Corte", d.camisetaCorte],
         ["Camiseta", d.camiseta], ["Short", d.short], ["Tênis", d.tenis],
       ]} />
-      <Dados titulo="História" itens={[
+      <Dados completo titulo="História" itens={[
         ["Em uma frase", d.bioCurta, "largo"], ["História", d.bio, "largo"], ["Títulos e recordes", d.titulos, "largo"],
         ["Profissão", d.profissao], ["Esporte de origem", d.esporteOrigem], ["No HYROX desde", d.hyroxDesde],
         ["Treinos por semana", d.treinosSemana], ["Onde treina", d.localTreino], ["Quem treina", d.treinador],
@@ -128,6 +168,7 @@ export default async function Ficha({ params }: { params: Promise<{ id: string }
           </ul>
         </section>
       )}
+      <Convite id={a.id} nome={a.convite} whatsapp={(a.whatsapp ?? "").replace(/^55/, "")} />
     </main>
   );
 }

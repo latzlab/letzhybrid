@@ -7,6 +7,7 @@ import { erro, LINK_INVALIDO } from "@/lib/resposta";
 export async function POST(pedido: Request) {
   const atleta = await atletaDaRequisicao(pedido);
   if (!atleta) return erro(LINK_INVALIDO, 401);
+  if (atleta.equipe) return erro("Só o atleta cria a própria senha.", 403);
   const corpo = await pedido.json().catch(() => null);
   const email = String(corpo?.email ?? "").trim().toLowerCase();
   const senha = String(corpo?.senha ?? "");

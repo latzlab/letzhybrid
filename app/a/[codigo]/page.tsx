@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Cadastro } from "@/componentes/Cadastro";
+import { Capa } from "@/componentes/Capa";
 import { arquivosDoAtleta, atletaDoLink, dadosDoAtleta } from "@/lib/atleta";
 
 export const metadata: Metadata = { title: "Cadastro do time" };
@@ -9,6 +10,12 @@ export default async function Pagina({ params }: { params: Promise<{ codigo: str
   const { codigo } = await params;
   const atleta = await atletaDoLink(codigo);
   if (!atleta) notFound();
+  if (atleta.pausado_em)
+    return (
+      <Capa linhas={["CADASTRO", "PAUSADO."]}>
+        <p className="capa-texto">A equipe pausou o seu cadastro. O que você preencheu continua guardado. Para voltar a editar, fale com a equipe.</p>
+      </Capa>
+    );
   return (
     <Cadastro
       convite={codigo}

@@ -315,6 +315,50 @@ export function progresso(d: Dados, arquivos: Pick<Arquivo, "categoria">[], envi
   return erros.map((e, i) => conteudo[i] && Object.keys(e).length === 0);
 }
 
+// ---------- Resumo para a equipe ----------
+export type ResumoEtapa = { titulo: string; estado: "completa" | "pendente" | "vazia"; detalhe: string; faltam: string[] };
+const CAMPOS: (keyof Dados)[][] = [
+  ["nome", "apelido", "nascimento", "categoria", "email", "telefone", "instagram"],
+  ["cep", "rua", "numero", "complemento", "bairro", "cidade", "uf", "emergenciaNome", "emergenciaTelefone", "emergenciaRelacao"],
+  ["altura", "peso", "camisetaCorte", "camiseta", "short", "tenis"],
+  ["bioCurta", "bio", "titulos", "profissao", "esporteOrigem", "hyroxDesde", "treinosSemana", "localTreino", "treinador", "temEstrutura"],
+];
+const contar = (n: number, um: string, varios: string) => (n ? `${n} ${n === 1 ? um : varios}` : "");
+
+/** O que já foi preenchido e o que falta em cada etapa. */
+export function resumir(d: Dados, arquivos: Pick<Arquivo, "categoria">[], enviado: boolean): ResumoEtapa[] {
+  const perfil = arquivos.some((a) => a.categoria === "perfil");
+  const erros = conferir(d, perfil);
+  const feitas = progresso(d, arquivos, enviado);
+  const quantos = (c: CategoriaArquivo) => arquivos.filter((a) => a.categoria === c).length;
+  const numeros = Object.values(d.numeros).filter((v) => v.trim()).length;
+  const redes = [d.strava, d.tiktok, d.youtube, d.site].filter((v) => v.trim()).length;
+  const campos = (i: number, extra = 0, totalExtra = 0) => {
+    const n = CAMPOS[i].filter((c) => String(d[c]).trim()).length + extra;
+    return n ? `${n} de ${CAMPOS[i].length + totalExtra} campos` : "";
+  };
+  const juntar = (...partes: string[]) => partes.filter(Boolean).join(", ");
+  const detalhes = [
+    campos(0, perfil ? 1 : 0, 1),
+    campos(1),
+    campos(2),
+    campos(3),
+    juntar(contar(d.provas.filter(preenchida).length, "prova feita", "provas feitas"), contar(d.alvos.filter(preenchida).length, "no calendário", "no calendário")),
+    numeros ? `${numeros} de ${TODOS_NUMEROS.length} números` : "",
+    juntar(
+      contar(quantos("foto"), "foto", "fotos"), contar(quantos("video"), "vídeo", "vídeos"), contar(quantos("outro"), "arquivo", "arquivos"),
+      contar(redes, "rede", "redes"), contar(d.links.filter((l) => l.trim()).length, "link", "links"),
+      contar(d.parceiros.filter(preenchida).length, "marca", "marcas"),
+    ),
+    juntar(d.autorizaDados ? "dados autorizados" : "", { sim: "imagem autorizada", nao: "imagem não autorizada" }[d.autorizaImagem] ?? ""),
+  ];
+  return ETAPAS.map((e, i) => {
+    const faltam = Object.values(erros[i]);
+    if (i === 7 && !faltam.length && !enviado) faltam.push("Falta enviar o cadastro.");
+    return { titulo: e.titulo, detalhe: detalhes[i], faltam, estado: feitas[i] ? "completa" : detalhes[i] ? "pendente" : "vazia" };
+  });
+}
+
 // ---------- Conversão para as colunas ----------
 const ouNulo = (v: string) => v.trim() || null;
 const inteiro = (v: string) => (Number(digitos(v)) > 0 ? Number(digitos(v)) : null);

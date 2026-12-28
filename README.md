@@ -6,7 +6,9 @@ Cada atleta recebe um link pessoal, preenche o cadastro em 8 etapas e a equipe a
 - **Cadastro** (`/a/<link pessoal>`): contato e foto, endereço pelo CEP, medidas e uniforme, história, provas, números, fotos e vídeos, autorizações. Salva sozinho e pode ser editado depois do envio.
 - **Capa** (`/`): é o endereço para mandar no grupo. No primeiro acesso, o atleta digita o token do time e acha o próprio nome, ou cria um cadastro do zero. Depois, entra com e-mail ou WhatsApp e senha.
 - **Apresentação**: quatro telas interativas antes do formulário. Na última, o atleta cria a senha.
-- **Painel** (`/painel`, com senha): situação de cada atleta, copiar o link, mandar pelo WhatsApp, trocar o link, ficha completa e planilha para Excel.
+- **Painel** (`/painel`, com senha): em que etapa cada atleta está, o que já preencheu e o que falta. Tem busca, filtros (situação, etapa, o que falta, revisão), WhatsApp com mensagem pronta e planilha para Excel. Atualiza sozinho a cada 20 segundos.
+- **Ficha** (`/painel/<id>`): andamento das 8 etapas, todos os dados, revisar, pausar, ativar, trocar o link e excluir. Pausar bloqueia o acesso e não apaga nada. Excluir apaga respostas e arquivos de vez e pede o nome digitado.
+- **Edição pela equipe** (`/revisar/<id>`): o mesmo formulário do atleta. Só os campos mudados são gravados, então atleta e equipe podem mexer ao mesmo tempo. A equipe não marca autorizações nem envia pelo atleta.
 - **Banco** (`db/`): `atletas`, `provas`, `recordes`, `parceiros`, `arquivos` e `consentimentos`.
 
 Feito com Next.js, GSAP, Supabase (Postgres e arquivos) e Vercel.
