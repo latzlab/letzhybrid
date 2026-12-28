@@ -18,28 +18,28 @@ export async function POST(pedido: Request) {
 
   const c = converter(lido.data);
   const colunas = Object.keys(c.atleta);
-  const [gravado] = await sql.transaction([
-    sql.query(
-      `update atletas set ${colunas.map((nome, i) => `${nome} = $${i + 3}`).join(", ")},
+  const [gravado] = await sql.transacao([
+    {
+      text: `update atletas set ${colunas.map((nome, i) => `${nome} = $${i + 3}`).join(", ")},
          rascunho = $2::jsonb, situacao = 'enviado', enviado_em = now(), atualizado_em = now()
        where id = $1 returning enviado_em`,
-      [id, JSON.stringify(lido.data), ...Object.values(c.atleta)],
-    ),
-    sql`delete from provas where atleta_id = ${id}`,
-    sql`delete from recordes where atleta_id = ${id}`,
-    sql`delete from parceiros where atleta_id = ${id}`,
-    sql`insert into provas (atleta_id, situacao, evento, modalidade, categoria, data, cidade, parceiro,
+      values: [id, JSON.stringify(lido.data), ...Object.values(c.atleta)],
+    },
+    sql.pedido`delete from provas where atleta_id = ${id}`,
+    sql.pedido`delete from recordes where atleta_id = ${id}`,
+    sql.pedido`delete from parceiros where atleta_id = ${id}`,
+    sql.pedido`insert into provas (atleta_id, situacao, evento, modalidade, categoria, data, cidade, parceiro,
           tempo_segundos, posicao_geral, posicao_idade, resultado_link)
         select ${id}, p.* from jsonb_to_recordset(${JSON.stringify(c.provas)}::jsonb) as p(situacao text, evento text,
           modalidade text, categoria text, data date, cidade text, parceiro text, tempo_segundos int,
           posicao_geral int, posicao_idade int, resultado_link text)`,
-    sql`insert into recordes (atleta_id, chave, segundos, quilos)
+    sql.pedido`insert into recordes (atleta_id, chave, segundos, quilos)
         select ${id}, r.* from jsonb_to_recordset(${JSON.stringify(c.recordes)}::jsonb)
           as r(chave text, segundos int, quilos numeric)`,
-    sql`insert into parceiros (atleta_id, marca, segmento, vigencia, exclusivo)
+    sql.pedido`insert into parceiros (atleta_id, marca, segmento, vigencia, exclusivo)
         select ${id}, p.* from jsonb_to_recordset(${JSON.stringify(c.parceiros)}::jsonb)
           as p(marca text, segmento text, vigencia text, exclusivo text)`,
-    sql`insert into consentimentos (atleta_id, tipo, aceito, versao, texto) values
+    sql.pedido`insert into consentimentos (atleta_id, tipo, aceito, versao, texto) values
           (${id}, 'dados', true, ${CONSENTIMENTO_VERSAO}, ${TEXTO_DADOS}),
           (${id}, 'imagem', ${c.atleta.autoriza_imagem}, ${CONSENTIMENTO_VERSAO}, ${TEXTO_IMAGEM})`,
   ]);

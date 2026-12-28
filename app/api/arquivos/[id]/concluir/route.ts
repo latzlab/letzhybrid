@@ -12,7 +12,7 @@ export async function POST(pedido: Request, { params }: { params: Promise<{ id: 
     select id, categoria, nome, tipo, tamanho, chave from arquivos where id::text = ${id} and atleta_id = ${atleta.id}`;
   if (!arquivo) return erro("Envio não encontrado.", 404);
   if ((await tamanhoGravado(arquivo.chave)) !== Number(arquivo.tamanho)) {
-    await apagar(arquivo.chave);
+    await apagar([arquivo.chave]);
     await sql`delete from arquivos where id = ${arquivo.id}`;
     return erro("O arquivo não chegou inteiro. Tente de novo.");
   }
@@ -20,7 +20,7 @@ export async function POST(pedido: Request, { params }: { params: Promise<{ id: 
   if (arquivo.categoria === "perfil") {
     const antigas = await sql`
       delete from arquivos where atleta_id = ${atleta.id} and categoria = 'perfil' and id <> ${arquivo.id} returning chave`;
-    await Promise.allSettled(antigas.map((a) => apagar(a.chave)));
+    await apagar(antigas.map((a) => a.chave)).catch(() => {});
   }
   const { chave: _, ...publico } = arquivo;
   return Response.json({ ...publico, tamanho: Number(arquivo.tamanho), url: urlArquivo(arquivo.id) });

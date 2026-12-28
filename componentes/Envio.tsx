@@ -8,7 +8,7 @@ type EmEnvio = { chave: string; nome: string; arquivo: File; parte: number; erro
 const peso = (n: number) =>
   n >= 1048576 ? `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 
-function mandar(url: string, arquivo: File, convite: string, aoAndar: (parte: number) => void) {
+function mandar(url: string, arquivo: File, tipo: string, aoAndar: (parte: number) => void) {
   const x = new XMLHttpRequest();
   const pronto = new Promise<void>((ok, falha) => {
     x.upload.onprogress = (e) => e.lengthComputable && aoAndar(e.loaded / e.total);
@@ -16,7 +16,7 @@ function mandar(url: string, arquivo: File, convite: string, aoAndar: (parte: nu
     x.onerror = () => falha(new Error("A conexão caiu durante o envio."));
     x.onabort = () => falha(new Error("cancelado"));
     x.open("PUT", url);
-    if (url.startsWith("/")) x.setRequestHeader("x-convite", convite);
+    x.setRequestHeader("content-type", tipo);
     x.send(arquivo);
   });
   return { pronto, cancelar: () => x.abort() };
@@ -35,12 +35,12 @@ function useEnvio(categoria: CategoriaArquivo) {
 
   async function enviar(item: EmEnvio) {
     try {
-      const { id, enviarPara } = await chamar<{ id: string; enviarPara: string }>(convite, "/api/arquivos", {
+      const { id, tipo, enviarPara } = await chamar<{ id: string; tipo: string; enviarPara: string }>(convite, "/api/arquivos", {
         method: "POST",
         body: JSON.stringify({ categoria, nome: item.nome, tamanho: item.arquivo.size }),
       });
       if (cancelados.current.has(item.chave)) throw new Error("cancelado");
-      const envio = mandar(enviarPara, item.arquivo, convite, (parte) => mudar(item.chave, { parte }));
+      const envio = mandar(enviarPara, item.arquivo, tipo, (parte) => mudar(item.chave, { parte }));
       mudar(item.chave, { cancelar: envio.cancelar });
       await envio.pronto;
       const salvo = await chamar<Arquivo>(convite, `/api/arquivos/${id}/concluir`, { method: "POST" });

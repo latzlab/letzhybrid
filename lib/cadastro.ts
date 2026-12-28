@@ -1,5 +1,8 @@
 // Regras do cadastro, usadas igual no navegador e no servidor.
 import { z } from "zod";
+import { LIMITES, MB, TIPOS } from "./limites.mjs";
+
+export { LIMITES, TIPOS };
 
 export const ETAPAS = [
   { chave: "voce", titulo: "Você", texto: "Quem é você e como a gente te encontra." },
@@ -120,23 +123,6 @@ export const parceiroVazio = (): ParceiroDados => Parceiro.parse({});
 export type CategoriaArquivo = "perfil" | "foto" | "video" | "outro";
 export type Arquivo = { id: string; categoria: CategoriaArquivo; nome: string; tipo: string; tamanho: number; url: string };
 
-const MB = 1024 * 1024;
-export const LIMITES: Record<CategoriaArquivo, { quantos: number; tamanho: number; aceita: string[]; texto: string }> = {
-  perfil: { quantos: 1, tamanho: 25 * MB, aceita: ["jpg", "jpeg", "png", "webp"], texto: "JPG ou PNG, até 25 MB" },
-  foto: { quantos: 40, tamanho: 40 * MB, aceita: ["jpg", "jpeg", "png", "webp"], texto: "Até 40 fotos, 40 MB cada" },
-  video: { quantos: 10, tamanho: 500 * MB, aceita: ["mp4", "mov", "m4v", "webm"], texto: "Até 10 vídeos, 500 MB cada" },
-  outro: {
-    quantos: 10,
-    tamanho: 100 * MB,
-    aceita: ["pdf", "zip", "heic", "heif", "dng", "jpg", "jpeg", "png", "webp", "mp4", "mov", "mp3", "m4a", "docx", "pptx", "xlsx"],
-    texto: "PDF, mídia kit, certificado, ZIP. Até 100 MB cada",
-  },
-};
-export const TIPOS: Record<string, string> = {
-  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif",
-  mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", mp3: "audio/mpeg", m4a: "audio/mp4",
-  pdf: "application/pdf", zip: "application/zip",
-};
 export const extensao = (nome: string) => (nome.includes(".") ? nome.split(".").pop()!.toLowerCase() : "");
 
 /** Devolve o motivo da recusa, ou vazio quando o arquivo pode subir. */
@@ -144,7 +130,7 @@ export function recusaArquivo(categoria: CategoriaArquivo, nome: string, tamanho
   const limite = LIMITES[categoria];
   if (!limite.aceita.includes(extensao(nome))) return `Formato não aceito aqui. Use ${limite.aceita.join(", ")}.`;
   if (tamanho <= 0) return "Este arquivo está vazio.";
-  if (tamanho > limite.tamanho) return `Passou do limite de ${limite.tamanho / MB} MB.`;
+  if (tamanho > limite.tamanho) return `Passou do limite de ${limite.tamanho / MB} MB.${categoria === "video" ? " Cole o link do Drive." : ""}`;
   if (categoria !== "perfil" && jaTem >= limite.quantos) return `O limite é de ${limite.quantos} arquivos.`;
   return "";
 }

@@ -1,5 +1,6 @@
 import "server-only";
-import { neon } from "@neondatabase/serverless";
+import { abrirBanco, criarSql } from "./conexao.mjs";
 
-if (!process.env.DATABASE_URL) throw new Error("Falta DATABASE_URL no .env.local");
-export const sql = neon(process.env.DATABASE_URL);
+// No desenvolvimento o arquivo recarrega a cada mudança; guardar o pool evita abrir conexões demais.
+const guardado = globalThis as unknown as { bancoLhc?: ReturnType<typeof abrirBanco> };
+export const sql = criarSql((guardado.bancoLhc ??= abrirBanco()));

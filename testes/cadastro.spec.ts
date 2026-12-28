@@ -1,5 +1,7 @@
 import { codigo, expect, png, sql, test } from "./apoio";
 
+// O armazenamento fica em outro continente: envio de arquivo pode levar alguns segundos.
+const ENVIO = { timeout: 25_000 };
 const foto = (name: string) => ({ name, mimeType: "image/png", buffer: png() });
 
 test("cadastro completo, do link ao banco", async ({ page, atleta }) => {
@@ -11,7 +13,7 @@ test("cadastro completo, do link ao banco", async ({ page, atleta }) => {
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.getByText("Envie sua foto de perfil.")).toBeVisible();
   await page.locator('[data-campo="perfil"]').setInputFiles(foto("rosto.png"));
-  await expect(page.getByAltText("Sua foto de perfil")).toBeVisible();
+  await expect(page.getByAltText("Sua foto de perfil")).toBeVisible(ENVIO);
   await expect(page.getByLabel("Nome completo")).toHaveValue("Teste Automático");
   await page.getByLabel("Nascimento").fill("08031994");
   await page.getByRole("radio", { name: "Masculino" }).check();
@@ -57,9 +59,9 @@ test("cadastro completo, do link ao banco", async ({ page, atleta }) => {
 
   // 7 · Conteúdo: vários arquivos de uma vez, remover um
   await page.locator('input[type="file"][accept*="image/jpeg"]').setInputFiles([foto("a.png"), foto("b.png"), foto("c.png")]);
-  await expect(page.locator(".galeria li")).toHaveCount(3);
+  await expect(page.locator(".galeria li")).toHaveCount(3, ENVIO);
   await page.getByRole("button", { name: /^Remover/ }).first().click();
-  await expect(page.locator(".galeria li")).toHaveCount(2);
+  await expect(page.locator(".galeria li")).toHaveCount(2, ENVIO);
   await page.getByRole("button", { name: "Adicionar marca" }).click();
   await page.getByLabel("Marca", { exact: true }).fill("Marca Fictícia");
   await page.getByRole("button", { name: "Continuar" }).click();
@@ -156,11 +158,14 @@ test.describe("segurança", () => {
 
     // Mandar mais do que o combinado é recusado e não fica guardado.
     const curto = await (await pedir({ categoria: "foto", nome: "x.png", tamanho: 70 })).json();
-    expect((await request.put(curto.enviarPara, { headers, data: png(5000) })).ok()).toBeFalsy();
+    const enviar = (para: string, tipo: string, data: Buffer) => request.put(para, { headers: { "content-type": tipo }, data });
+    expect((await enviar(curto.enviarPara, curto.tipo, png(5000))).ok()).toBeTruthy();
     expect((await request.post(`/api/arquivos/${curto.id}/concluir`, { headers })).status()).toBe(400);
 
     const certo = await (await pedir({ categoria: "foto", nome: "x.png", tamanho: 70 })).json();
-    expect((await request.put(certo.enviarPara, { headers, data: png() })).status()).toBe(204);
+    expect((await enviar(certo.enviarPara, "text/html", Buffer.from("<script>"))).ok()).toBeFalsy();
+    expect((await enviar(certo.enviarPara, certo.tipo, png())).ok()).toBeTruthy();
+    expect((await enviar(certo.enviarPara, certo.tipo, png())).ok()).toBeFalsy(); // o endereço vale uma vez só
     const salvo = await (await request.post(`/api/arquivos/${certo.id}/concluir`, { headers })).json();
     expect((await request.get(salvo.url)).headers()["content-type"]).toBe("image/png");
     expect((await request.get(salvo.url, { headers: { range: "bytes=0-9" } })).status()).toBe(206);

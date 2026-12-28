@@ -1,10 +1,10 @@
 // Aplica os arquivos de db/ no banco do .env.local. Pode rodar mais de uma vez.
-import { Client } from "@neondatabase/serverless";
 import { readdir, readFile } from "node:fs/promises";
+import { abrirBanco } from "../lib/conexao.mjs";
 
 const pasta = new URL("../db/", import.meta.url);
-const cliente = new Client(process.env.DATABASE_URL);
-await cliente.connect();
+const banco = abrirBanco();
+const cliente = await banco.connect();
 try {
   for (const arquivo of (await readdir(pasta)).filter((n) => n.endsWith(".sql")).sort()) {
     await cliente.query("begin");
@@ -13,9 +13,10 @@ try {
     console.log("aplicado:", arquivo);
   }
   const { rows } = await cliente.query(
-    "select table_name from information_schema.tables where table_schema = 'public' order by 1",
+    "select table_name from information_schema.tables where table_schema = current_schema() order by 1",
   );
   console.log("tabelas:", rows.map((r) => r.table_name).join(", "));
 } finally {
-  await cliente.end();
+  cliente.release();
+  await banco.end();
 }

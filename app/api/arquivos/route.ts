@@ -29,8 +29,9 @@ export async function POST(pedido: Request) {
 
   const id = randomUUID();
   const ext = extensao(nome);
+  const tipo = TIPOS[ext] ?? "application/octet-stream";
   const chave = `atletas/${atleta.id}/${id}.${ext}`;
   await sql`insert into arquivos (id, atleta_id, categoria, nome, tipo, tamanho, chave)
-    values (${id}, ${atleta.id}, ${categoria}, ${nome}, ${TIPOS[ext] ?? "application/octet-stream"}, ${tamanho}, ${chave})`;
-  return Response.json({ id, enviarPara: await enderecoDeEnvio(id, chave) });
+    values (${id}, ${atleta.id}, ${categoria}, ${nome}, ${tipo}, ${tamanho}, ${chave})`;
+  return Response.json({ id, tipo, enviarPara: await enderecoDeEnvio(chave) });
 }

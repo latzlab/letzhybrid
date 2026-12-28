@@ -7,13 +7,14 @@ Cada atleta recebe um link pessoal, preenche o cadastro em 8 etapas e a equipe a
 - **Painel** (`/painel`, com senha): situação de cada atleta, copiar o link, mandar pelo WhatsApp, trocar o link, ficha completa e planilha para Excel.
 - **Banco** (`db/`): `atletas`, `provas`, `recordes`, `parceiros`, `arquivos` e `consentimentos`.
 
-Feito com Next.js, Neon (Postgres) e qualquer bucket compatível com S3.
+Feito com Next.js, Supabase (Postgres e arquivos) e Vercel.
 
 ## Rodar no computador
 1. `npm install`
-2. Copiar `.env.example` para `.env.local` e preencher. Sem as variáveis `S3_*`, os arquivos ficam em `dados/arquivos`.
-3. `npm run banco` cria as tabelas.
-4. `npm run dev` abre em http://localhost:3295
+2. Entrar na conta certa com `supabase login` e rodar `node scripts/supabase.mjs teste <ref do projeto> .env.supabase-teste`. Ele cria o esquema, o usuário do banco e o bucket privado de teste.
+3. Copiar `.env.example` para `.env.local` e preencher com o que o passo 2 gerou.
+4. `npm run banco` cria as tabelas.
+5. `npm run dev` abre em http://localhost:3295
 
 Para criar vários convites de uma vez, montar `dados/elenco.json` com `[{ "nome": "...", "whatsapp": "5511..." }]` e rodar `npm run elenco`.
 
@@ -22,7 +23,9 @@ Para criar vários convites de uma vez, montar `dados/elenco.json` com `[{ "nome
 
 ## Publicar
 - Cadastrar no servidor todas as variáveis do `.env.example`, com `BANCO_AMBIENTE=producao` e o endereço final em `NEXT_PUBLIC_SITE_URL`.
-- O bucket precisa ser **privado** e aceitar `PUT` e `GET` do endereço do site (CORS), com o cabeçalho `content-type`.
+- Produção e teste ficam separados: `letz_hybrid` e `letz_hybrid_teste`, cada um com esquema, usuário e bucket próprios. `node scripts/supabase.mjs producao <ref> <arquivo>` prepara a produção.
+- Os esquemas ficam fora da API pública do Supabase. Só o servidor do site acessa os dados.
+- O limite de 50 MB por arquivo é do plano do Supabase. Se o plano mudar, ajustar `lib/limites.mjs` e o limite do bucket.
 - `LINK_SEGREDO` não pode mudar depois que os links forem enviados.
 
 ## Cuidado com os dados
